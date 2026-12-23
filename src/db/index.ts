@@ -15,13 +15,14 @@ async function connect(): Promise<Db> {
   needsSetting("DATABASE_URL");
   const url = databaseUrl();
   if (url) {
-    const [{ drizzle }, { default: postgres }, { migrate }] = await Promise.all([
-      import("drizzle-orm/postgres-js"), import("postgres"), import("drizzle-orm/postgres-js/migrator"),
+    const [{ drizzle }, { poolFor }, { migrate }] = await Promise.all([
+      import("drizzle-orm/node-postgres"), import("./pool"), import("drizzle-orm/node-postgres/migrator"),
     ]);
-    // Vercel runs many copies at once: each keeps few connections and lets them go. Its database was updated before the build (scripts/migrate.ts).
-    const vercel = Boolean(process.env.VERCEL);
-    const db = drizzle(postgres(url, vercel ? { max: 3, idle_timeout: 10, prepare: false } : {}), { schema });
-    if (!vercel) await migrate(db, { migrationsFolder });
+    const pool = poolFor(url, process.env.VERCEL ? 5 : 10);
+    const db = drizzle(pool, { schema });
+    // Vercel suspends the app between visits, so connections are closed first. Its database was updated before the build (scripts/migrate.ts).
+    if (process.env.VERCEL) (await import("@vercel/functions")).attachDatabasePool(pool);
+    else await migrate(db, { migrationsFolder });
     // Both drivers share the same query API; only the raw result type differs.
     return db as unknown as Db;
   }

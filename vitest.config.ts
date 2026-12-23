@@ -9,7 +9,7 @@ export default defineConfig({
     },
   },
   test: {
-    env: { DATA_DIR: "memory", FILES_DIR: ".data/test-files", DATABASE_URL: "" },
+    env: { DATA_DIR: "memory", FILES_DIR: ".data/test-files", DATABASE_URL: process.env.TEST_DATABASE_URL ?? "" }, // Set TEST_DATABASE_URL to an empty Postgres to test over a real connection, one file at a time.
     testTimeout: 20_000,
     hookTimeout: 40_000,
   },
