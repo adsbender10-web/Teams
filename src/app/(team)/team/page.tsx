@@ -1,0 +1,53 @@
+import { Plus } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { newLinkAction, setRemovedAction } from "@/app/actions";
+import { ActionForm, Cancel, Confirm, DialogButton, Submit } from "@/components/forms";
+import { InviteMemberForm } from "@/components/people-forms";
+import { Avatar, Dot, Empty } from "@/components/ui";
+import { listTeam } from "@/server/people";
+import { requireOwner } from "@/server/session";
+
+export const metadata: Metadata = { title: "Team" };
+
+export default async function Team() {
+  const viewer = await requireOwner();
+  const team = await listTeam(viewer);
+  return (
+    <div className="max-w-5xl px-5 py-7 lg:px-9">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div><h1 className="text-[1.625rem]">Team</h1><p className="mt-1 text-soft">People see nothing until you add them to a client.</p></div>
+        <DialogButton look="primary" title="Invite someone" trigger={<><Plus />Invite someone</>}><InviteMemberForm /></DialogButton>
+      </header>
+      {!team.length && <Empty title="It’s just you so far">Invite a developer or designer, then choose which clients they can see.</Empty>}
+      <ul className="mt-6">
+        {team.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-line py-4">
+            <Avatar name={p.name} large />
+            <div className="min-w-44 flex-1"><p className="font-semibold">{p.name}{p.status !== "active" && <span className="ml-2 font-normal text-muted">{p.status === "invited" ? "Hasn’t joined yet" : "Removed"}</span>}</p><p className="text-[0.8125rem] break-all text-muted">{p.jobTitle ? `${p.jobTitle}, ` : ""}{p.email}</p></div>
+            <ul className="flex min-w-44 flex-1 flex-wrap gap-x-4 gap-y-1">
+              {p.clients.map((c) => <li key={c.id}><Link href={`/w/${c.id}/people?person=${p.id}`} className="flex items-center gap-1.5 hover:underline"><Dot colour={c.colour} />{c.name}</Link></li>)}
+              {!p.clients.length && <li className="text-muted">No clients</li>}
+            </ul>
+            <div className="flex gap-1">
+              {p.status === "removed" ? (
+                <Confirm trigger="Bring back" title={`Bring ${p.name} back?`} message="They can sign in again and see the clients they’re still on." confirm="Bring back" action={setRemovedAction} values={{ userId: p.id, removed: "no" }} />
+              ) : (
+                <>
+                  <DialogButton look="quiet" title={`New link for ${p.name}`} trigger="New link">
+                    <ActionForm action={newLinkAction} linkFor={p.name}>
+                      <input type="hidden" name="userId" value={p.id} />
+                      <p className="text-soft">Use this if {p.name} lost their invite or forgot their password. Any earlier link stops working.</p>
+                      <div className="mt-6 flex justify-end gap-2"><Cancel /><Submit>Make a new link</Submit></div>
+                    </ActionForm>
+                  </DialogButton>
+                  <Confirm trigger="Remove" title={`Remove ${p.name}?`} message="They’re signed out everywhere straight away and can’t get back in. Their past work and comments stay." confirm={`Remove ${p.name}`} action={setRemovedAction} values={{ userId: p.id, removed: "yes" }} />
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

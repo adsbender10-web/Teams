@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">7DOT Teams</string>
+    <string name="offline_title">Can’t reach 7DOT Teams</string>
+    <string name="offline_text">Check your internet connection, then try again.</string>
+    <string name="try_again">Try again</string>
+    <string name="downloading">Downloading %1$s</string>
+    <string name="download_failed">That file didn’t download. Try again.</string>
+    <string name="no_app">Nothing on this phone can open that link.</string>
+
+    <color name="pine">#103A30</color>
+    <color name="action">#14594A</color>
+
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/action</item>
+        <item name="android:windowBackground">@color/pine</item>
+        <item name="android:statusBarColor">@color/pine</item>
+        <item name="android:navigationBarColor">@color/pine</item>
+    </style>
+</resources>

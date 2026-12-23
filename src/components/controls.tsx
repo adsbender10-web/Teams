@@ -1,0 +1,73 @@
+"use client";
+
+import { Check } from "lucide-react";
+import { useOptimistic, useState, useTransition } from "react";
+import { moveTaskAction, setStageAction, setSwitchAction } from "@/app/actions";
+import { STAGES, STAGE_LABEL, STATUSES, STATUS_LABEL, type Stage, type Status } from "@/lib/labels";
+import { cx } from "./ui";
+
+function useChange<T>(value: T) {
+  const [shown, show] = useOptimistic(value);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string>();
+  const run = (next: T, save: () => Promise<{ error?: string }>) => start(async () => {
+    show(next);
+    setError((await save().catch(() => ({ error: "That didn’t save. Try again." }))).error);
+  });
+  return { shown, pending, error, run };
+}
+
+export function TaskCheck({ id, title, status }: { id: string; title: string; status: Status }) {
+  const { shown, error, run } = useChange<Status>(status);
+  const done = shown === "done";
+  return (
+    <button type="button" role="checkbox" aria-checked={done} aria-label={`${title} is done`} title={error ?? (done ? "Move back to In progress" : "Mark as done")}
+      onClick={() => run(done ? "doing" : "done", () => moveTaskAction(id, done ? "doing" : "done"))}
+      className={cx("-m-2 shrink-0 rounded-full p-2", error && "ring-2 ring-alert")}>
+      <span className={cx("flex size-[1.125rem] items-center justify-center rounded-full border-[1.5px]", done ? "border-action bg-action text-white" : "border-muted hover:border-action")}>
+        {done && <Check className="size-3" strokeWidth={3} />}
+      </span>
+    </button>
+  );
+}
+
+export function StatusPicker({ id, status }: { id: string; status: Status }) {
+  const { shown, error, run } = useChange<Status>(status);
+  return (
+    <div>
+      <div role="radiogroup" aria-label="Status" className="grid grid-cols-3 rounded-md border border-edge bg-white p-0.5">
+        {STATUSES.map((s) => (
+          <label key={s} className={cx("rounded-[0.25rem] px-1 py-1.5 text-center text-[0.8125rem] font-medium has-focus-visible:outline-2 has-focus-visible:outline-action", shown === s ? "bg-action text-white" : "text-soft hover:text-ink")}>
+            <input type="radio" name={`status-${id}`} checked={shown === s} onChange={() => run(s, () => moveTaskAction(id, s))} className="sr-only" />
+            {STATUS_LABEL[s]}
+          </label>
+        ))}
+      </div>
+      {error && <p role="alert" className="mt-2 text-alert">{error}</p>}
+    </div>
+  );
+}
+
+export function StagePicker({ workspaceId, stage }: { workspaceId: string; stage: Stage }) {
+  const { shown, error, run } = useChange<Stage>(stage);
+  return (
+    <div>
+      <select aria-label="Project status, shown to the client" value={shown} onChange={(event) => { const next = event.target.value as Stage; run(next, () => setStageAction(workspaceId, next)); }}
+        className="h-9 rounded-md border border-edge bg-white px-2.5 font-medium">
+        {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+      </select>
+      {error && <p role="alert" className="mt-1 text-alert">{error}</p>}
+    </div>
+  );
+}
+
+export function AccessSwitch({ workspaceId, userId, section, on, label }: { workspaceId: string; userId: string; section: string; on: boolean; label: string }) {
+  const { shown, error, run } = useChange(on);
+  return (
+    <button type="button" role="switch" aria-checked={shown} aria-label={label} title={error}
+      onClick={() => run(!shown, () => setSwitchAction(workspaceId, userId, section, !shown))}
+      className={cx("inline-flex h-5.5 w-9 items-center rounded-full p-0.5 transition-colors", shown ? "bg-action" : "bg-[#8b9b94]", error && "ring-2 ring-alert ring-offset-2")}>
+      <span className={cx("size-4.5 rounded-full bg-white transition-transform", shown && "translate-x-3.5")} />
+    </button>
+  );
+}

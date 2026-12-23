@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { signInAction } from "@/app/actions";
+import { ActionForm, PasswordField, Submit } from "@/components/forms";
+import { Field, field } from "@/components/ui";
+import { Welcome } from "@/components/welcome";
+import { currentViewer } from "@/server/session";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+export default async function SignIn() {
+  if (await currentViewer()) redirect("/");
+  return (
+    <Welcome title="Sign in to 7DOT Teams" intro="Use the email your invite was sent to.">
+      <ActionForm action={signInAction} className="space-y-5">
+        <Field label="Email"><input name="email" type="email" autoComplete="username" required className={field} /></Field>
+        <PasswordField name="password" label="Password" autoComplete="current-password" hint="Forgot it? Ask the person who invited you for a new link." />
+        <Submit className="w-full">Sign in</Submit>
+      </ActionForm>
+    </Welcome>
+  );
+}

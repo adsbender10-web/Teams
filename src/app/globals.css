@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk";
+
+@theme {
+  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --color-pine: #103a30;
+  --color-pine-2: #1c4d41;
+  --color-action: #14594a;
+  --color-action-2: #0e483b;
+  --color-marigold: #ffb81c;
+  --color-today: #fff5dd;
+  --color-ink: #10201b;
+  --color-soft: #3f514a;
+  --color-muted: #5f716a;
+  --color-line: #dfe6e2;
+  --color-edge: #becac4;
+  --color-panel: #f4f7f5;
+  --color-badge: #d6e3dd;
+  --color-alert: #b3261e;
+}
+
+/* Inline, so each part of a page can use its own client's colour. */
+@theme inline {
+  --color-client: var(--client, #14594a);
+  --color-tint: color-mix(in srgb, var(--client, #14594a) 11%, white);
+}
+
+@layer base {
+  html { color: var(--color-ink); background: white; -webkit-font-smoothing: antialiased; }
+  body { font-size: 0.9375rem; line-height: 1.4; }
+  h1, h2, h3 { font-weight: 600; text-wrap: balance; }
+  button, summary, select, label:has(input[type="radio"], input[type="checkbox"]) { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
+  .on-dark :focus-visible { outline-color: var(--color-marigold); }
+  ::placeholder { color: var(--color-muted); opacity: 1; }
+  dialog::backdrop { background: rgb(16 32 27 / 0.45); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: rise 160ms ease-out; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }

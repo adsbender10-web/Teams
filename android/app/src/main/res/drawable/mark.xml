@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The seven dots, inside the part of the icon every phone shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M37.997,35.080a5.080,5.080 0 1,0 10.159,0a5.080,5.080 0 1,0 -10.159,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M48.920,35.080a5.080,5.080 0 1,0 10.159,0a5.080,5.080 0 1,0 -10.159,0z" />
+    <path android:fillColor="#FFB81C" android:pathData="M59.844,35.080a5.080,5.080 0 1,0 10.159,0a5.080,5.080 0 1,0 -10.159,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54.382,44.540a5.080,5.080 0 1,0 10.159,0a5.080,5.080 0 1,0 -10.159,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M48.920,54.000a5.080,5.080 0 1,0 10.159,0a5.080,5.080 0 1,0 -10.159,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M43.459,63.460a5.080,5.080 0 1,0 10.159,0a5.080,5.080 0 1,0 -10.159,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M37.997,72.920a5.080,5.080 0 1,0 10.159,0a5.080,5.080 0 1,0 -10.159,0z" />
+</vector>

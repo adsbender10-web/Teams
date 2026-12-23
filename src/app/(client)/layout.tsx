@@ -1,0 +1,23 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Logo } from "@/components/logo";
+import { SignOut } from "@/components/sign-out";
+import { Tabs } from "@/components/tabs";
+import { clientColour } from "@/components/ui";
+import { clientWorkspace } from "./client";
+
+export default async function ClientLayout({ children }: { children: ReactNode }) {
+  const { workspace } = await clientWorkspace();
+  return (
+    <div style={clientColour(workspace.colour)} className="flex min-h-dvh flex-col">
+      <header className="on-dark bg-client text-white">
+        <div className="mx-auto flex max-w-[84rem] flex-wrap items-center gap-x-8 px-5 pt-4 sm:py-4 lg:px-10">
+          <Link href="/home" className="mr-auto rounded-sm"><Logo className="h-6" /></Link>
+          <div className="-mr-2 sm:order-last"><SignOut className="rounded-md p-2 hover:bg-white/15" /></div>
+          <div className="w-full sm:w-auto"><Tabs onColour items={[{ href: "/home", label: "Home" }, { href: "/home/requirements", label: "Requirements" }, { href: "/home/documents", label: "Documents" }, { href: "/home/vault", label: "Vault" }]} /></div>
+        </div>
+      </header>
+      <main className="flex flex-1 flex-col">{children}</main>
+    </div>
+  );
+}

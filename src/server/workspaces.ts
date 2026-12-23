@@ -1,0 +1,131 @@
+import "server-only";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { getDb } from "@/db";
+import { clientLogins, members, stageChanges, workspaces } from "@/db/schema";
+import { dayIn, fromLocal, longDate } from "@/lib/dates";
+import { STAGES, STAGE_LABEL, type Section, type Stage } from "@/lib/labels";
+import type { Viewer } from "./accounts";
+import { open, ownerOnly, type Workspace } from "./access";
+import { callInput, detailsInput, parse, workspaceInput } from "./input";
+import { inviteClientLogin } from "./people";
+
+export type WorkspaceSummary = {
+  id: string; name: string; project: string; colour: string; stage: Stage; waitingFor: string | null; waitingSince: string | null;
+  launchOn: string | null; meetUrl: string | null; nextCallAt: Date | null; can: Record<Section, boolean>;
+};
+
+/** Every workspace this person belongs to, with what they can open in each. */
+export async function listWorkspaces(viewer: Viewer): Promise<WorkspaceSummary[]> {
+  const db = await getDb();
+  const columns = {
+    id: workspaces.id, name: workspaces.name, project: workspaces.project, colour: workspaces.colour, stage: workspaces.stage,
+    waitingFor: workspaces.waitingFor, waitingSince: workspaces.waitingSince, launchOn: workspaces.launchOn,
+    meetUrl: workspaces.meetUrl, nextCallAt: workspaces.nextCallAt,
+  };
+  const mine = and(eq(workspaces.orgId, viewer.orgId), isNull(workspaces.archivedAt));
+  if (viewer.role === "owner") {
+    const rows = await db.select(columns).from(workspaces).where(mine).orderBy(asc(workspaces.createdAt));
+    return rows.map((w) => ({ ...w, can: { tasks: true, documents: true, details: true, vault: true } }));
+  }
+  if (viewer.role === "client") {
+    const rows = await db.select(columns).from(workspaces)
+      .innerJoin(clientLogins, and(eq(clientLogins.workspaceId, workspaces.id), eq(clientLogins.userId, viewer.id)))
+      .where(mine).orderBy(asc(workspaces.createdAt));
+    return rows.map((w) => ({ ...w, can: { tasks: false, documents: true, details: true, vault: true } }));
+  }
+  const rows = await db.select({ ...columns, tasks: members.tasks, documents: members.documents, details: members.details, vault: members.vault })
+    .from(workspaces)
+    .innerJoin(members, and(eq(members.workspaceId, workspaces.id), eq(members.userId, viewer.id)))
+    .where(mine).orderBy(asc(workspaces.createdAt));
+  return rows.map(({ tasks, documents, details, vault, ...w }) => ({ ...w, can: { tasks, documents, details, vault } }));
+}
+
+export async function createWorkspace(viewer: Viewer, input: unknown): Promise<{ id: string; inviteToken: string | null }> {
+  ownerOnly(viewer);
+  const { clientEmail, ...data } = parse(workspaceInput, input);
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [workspace] = await tx.insert(workspaces)
+      .values({ ...data, orgId: viewer.orgId, contactEmail: clientEmail, startedOn: dayIn(viewer.timezone) }).returning();
+    await tx.insert(stageChanges).values({ workspaceId: workspace!.id, stage: "planning" });
+    const inviteToken = clientEmail ? await inviteClientLogin(tx, viewer, workspace!, clientEmail) : null;
+    return { id: workspace!.id, inviteToken };
+  });
+}
+
+export async function updateDetails(viewer: Viewer, workspaceId: string, input: unknown): Promise<void> {
+  ownerOnly(viewer);
+  await open(viewer, workspaceId);
+  const db = await getDb();
+  await db.update(workspaces).set(parse(detailsInput, input)).where(eq(workspaces.id, workspaceId));
+}
+
+export async function setStage(viewer: Viewer, workspaceId: string, value: unknown): Promise<void> {
+  ownerOnly(viewer);
+  const { workspace } = await open(viewer, workspaceId);
+  const stage = parse(z.enum(STAGES), value);
+  if (stage === workspace.stage) return;
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    await tx.update(workspaces).set({ stage }).where(eq(workspaces.id, workspaceId));
+    await tx.insert(stageChanges).values({ workspaceId, stage });
+  });
+}
+
+/** Marks what the client still has to send. Empty text clears it. */
+export async function setWaiting(viewer: Viewer, workspaceId: string, value: unknown): Promise<void> {
+  ownerOnly(viewer);
+  await open(viewer, workspaceId);
+  const waitingFor = parse(z.string().trim().max(80, "Keep this under 80 characters."), value) || null;
+  const db = await getDb();
+  await db.update(workspaces).set({ waitingFor, waitingSince: waitingFor ? dayIn(viewer.timezone) : null }).where(eq(workspaces.id, workspaceId));
+}
+
+export async function setCall(viewer: Viewer, workspaceId: string, input: unknown): Promise<void> {
+  ownerOnly(viewer);
+  await open(viewer, workspaceId);
+  const { meetUrl, nextCall } = parse(callInput, input);
+  const db = await getDb();
+  await db.update(workspaces).set({ meetUrl, nextCallAt: nextCall ? fromLocal(nextCall, viewer.timezone) : null }).where(eq(workspaces.id, workspaceId));
+}
+
+export async function archiveWorkspace(viewer: Viewer, workspaceId: string): Promise<void> {
+  ownerOnly(viewer);
+  await open(viewer, workspaceId);
+  const db = await getDb();
+  await db.update(workspaces).set({ archivedAt: new Date() }).where(eq(workspaces.id, workspaceId));
+}
+
+export type TimelineStep = { stage: Stage; label: string; state: "done" | "now" | "next"; note: string };
+
+export async function timeline(viewer: Viewer, workspace: Workspace): Promise<TimelineStep[]> {
+  const db = await getDb();
+  const changes = await db.select().from(stageChanges).where(eq(stageChanges.workspaceId, workspace.id)).orderBy(asc(stageChanges.at));
+  const today = dayIn(viewer.timezone);
+  const finished: (Date | null)[] = STAGES.map(() => null);
+  let since: Date | null = null;
+  for (const change of changes) {
+    const index = STAGES.indexOf(change.stage);
+    // Moving back reopens later stages, so their finish dates no longer count.
+    finished.forEach((at, i) => { finished[i] = i < index ? (at ?? change.at) : null; });
+    since = change.at;
+  }
+  const on = (at: Date) => longDate(dayIn(viewer.timezone, at), today);
+  const current = STAGES.indexOf(workspace.stage);
+  return STAGES.map((stage, i) => {
+    const state = i < current ? "done" : i === current ? "now" : "next";
+    let note = "";
+    if (state === "done") note = finished[i] ? `Finished ${on(finished[i])}` : "Finished";
+    else if (state === "now") note = since ? `Since ${on(since)}` : "Now";
+    else if (stage === "live" && workspace.launchOn) note = `Planned for ${longDate(workspace.launchOn, today)}`;
+    else if (i === current + 1) note = "Next";
+    return { stage, label: STAGE_LABEL[stage], state, note };
+  });
+}
+
+/** A call stays joinable for two hours after it starts, then drops off. */
+export function upcomingCall(w: { meetUrl: string | null; nextCallAt: Date | null }) {
+  if (!w.meetUrl || !w.nextCallAt || w.nextCallAt.getTime() < Date.now() - 2 * 3_600_000) return null;
+  return { url: w.meetUrl, at: w.nextCallAt };
+}

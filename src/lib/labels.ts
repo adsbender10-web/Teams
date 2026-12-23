@@ -1,0 +1,42 @@
+export const STAGES = ["planning", "development", "review", "live"] as const;
+export type Stage = (typeof STAGES)[number];
+export const STAGE_LABEL: Record<Stage, string> = {
+  planning: "Planning", development: "In development", review: "In review", live: "Live",
+};
+
+export const STATUSES = ["todo", "doing", "done"] as const;
+export type Status = (typeof STATUSES)[number];
+export const STATUS_LABEL: Record<Status, string> = { todo: "To do", doing: "In progress", done: "Done" };
+
+export const PRIORITIES = ["low", "normal", "high"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const PRIORITY_LABEL: Record<Priority, string> = { low: "Low", normal: "Normal", high: "High" };
+
+export const SECTIONS = ["tasks", "documents", "details", "vault"] as const;
+export type Section = (typeof SECTIONS)[number];
+export const SECTION_LABEL: Record<Section, string> = {
+  tasks: "Tasks", documents: "Documents", details: "Details", vault: "Vault",
+};
+
+/** Each client owns one colour. White text is readable on all of them. */
+export const COLOURS = [
+  { value: "#2F5FE3", name: "Blue" }, { value: "#8A3FA0", name: "Purple" }, { value: "#0A7D73", name: "Teal" },
+  { value: "#CB4257", name: "Red" }, { value: "#5B6B2F", name: "Olive" }, { value: "#A34E16", name: "Rust" },
+  { value: "#3E5C76", name: "Slate" }, { value: "#B0307A", name: "Pink" },
+] as const;
+
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+export function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/);
+  return (words.length > 1 ? words[0]![0]! + words[1]![0]! : name.trim().slice(0, 2)).toUpperCase();
+}
+
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
