@@ -8,7 +8,7 @@ import type { Viewer } from "./accounts";
 import { open, ownerOnly } from "./access";
 import { NotFoundError, UserError } from "./errors";
 import { parse, vaultItemInput, vaultKeysInput, vaultLabelInput, vaultPasswordInput, vaultRecoveryInput, vaultSecretInput, vaultShareInput } from "./input";
-import { notify } from "./notices";
+import { notify, tellClient } from "./notices";
 
 /**
  * Everything secret arrives already sealed by the browser (see src/lib/vault.ts) and is stored as it came.
@@ -175,6 +175,8 @@ export async function letIn(viewer: Viewer, workspaceId: string, input: unknown)
     await store(tx, viewer, workspaceId, [share]);
   });
   await notify(viewer, { workspaceId, section: "vault", title: `You can open ${workspace.name}’s vault`, href: `/w/${workspaceId}/vault` }, [share.userId]);
+  const [client] = await db.select({ id: clientLogins.userId }).from(clientLogins).where(and(eq(clientLogins.workspaceId, workspaceId), eq(clientLogins.userId, share.userId)));
+  if (client) await tellClient(viewer, { workspaceId, section: "vault", title: "You can open your vault", href: "/home/vault" });
 }
 
 export async function addItem(viewer: Viewer, workspaceId: string, input: unknown): Promise<void> {

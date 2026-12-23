@@ -12,3 +12,6 @@ next-env.d.ts
 android/build/
 android/signing/
 *.apk
+
+# Vercel project link
+.vercel/

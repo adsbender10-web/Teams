@@ -4,6 +4,11 @@ export const STAGE_LABEL: Record<Stage, string> = {
   planning: "Planning", development: "In development", review: "In review", live: "Live",
 };
 
+/** How a client reads each stage: "Your payments app is in development". */
+export const HEADLINE: Record<Stage, string> = { planning: "is being planned", development: "is in development", review: "is ready for you to review", live: "is live" };
+/** "Payments app" reads as "payments app" in a sentence, but "CRM" stays as it is. */
+export const inSentence = (name: string) => /^[A-Z][a-z]/.test(name) ? name[0]!.toLowerCase() + name.slice(1) : name;
+
 export const STATUSES = ["todo", "doing", "done"] as const;
 export type Status = (typeof STATUSES)[number];
 export const STATUS_LABEL: Record<Status, string> = { todo: "To do", doing: "In progress", done: "Done" };
@@ -26,6 +31,9 @@ export const COLOURS = [
 ] as const;
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** Bigger files are sent in parts of this size: Vercel refuses requests over 4.5 MB. */
+export const PART_BYTES = 4 * 1024 * 1024;
+export const MAX_PARTS = Math.ceil(MAX_FILE_BYTES / PART_BYTES);
 
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} bytes`;

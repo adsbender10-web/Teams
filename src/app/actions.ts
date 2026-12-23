@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Section } from "@/lib/labels";
+import { appUrl, needsSetting, samePlace } from "@/lib/hosted";
 import { acceptInvite, signIn, signOut, type Viewer } from "@/server/accounts";
 import { clockIn, clockOut, setDay, setShift } from "@/server/attendance";
 import { commentOnDocument, deleteDocument } from "@/server/documents";
+import { emailInvite, sendTest, setMail } from "@/server/emails";
 import { NotFoundError, UserError } from "@/server/errors";
 import { markRead } from "@/server/notices";
 import { addMember, inviteClient, inviteMember, newLink, removeMember, setRemoved, setSwitch } from "@/server/people";
@@ -16,7 +18,7 @@ import { commentOnTask, createTask, deleteTask, moveTask, updateTask } from "@/s
 import { addItem, deleteItem, letIn, openSecret, saveRecovery, saveVaultPassword, setUpVault, startAgain, startVault, updateItem } from "@/server/vault";
 import { archiveWorkspace, createWorkspace, setCall, setStage, setWaiting, updateDetails } from "@/server/workspaces";
 
-export type Result = { error?: string; link?: string; goTo?: string; sealed?: string };
+export type Result = { error?: string; link?: string; emailed?: string; notEmailed?: string; goTo?: string; sealed?: string };
 
 const get = (form: FormData, name: string) => String(form.get(name) ?? "");
 const fields = (form: FormData) => Object.fromEntries([...form.entries()].filter(([key]) => !key.startsWith("$")));
@@ -40,16 +42,17 @@ async function explain(run: () => Promise<Result | void>): Promise<Result> {
   }
 }
 
-async function inviteLink(token: string): Promise<string> {
+/** Emails the link if email is set up. The owner always gets it to copy too. */
+async function inviteLink(viewer: Viewer, token: string): Promise<Result> {
   const host = (await headers()).get("host");
-  const base = process.env.NODE_ENV === "production" ? process.env.APP_URL : `http://${host}`;
-  if (!base) throw new Error("Set APP_URL so invite links point to the right place.");
-  return `${base.replace(/\/$/, "")}/invite/${token}`;
+  needsSetting("APP_URL"); // So invite links point to the right place.
+  const link = `${process.env.NODE_ENV === "production" ? appUrl() : `http://${host}`}/invite/${token}`;
+  return { link, ...(await emailInvite(viewer, token, link)) };
 }
 
 export async function signInAction(form: FormData): Promise<Result> {
   const result = await explain(async () => { await setSessionCookie(await signIn(get(form, "email"), get(form, "password"))); });
-  if (!result.error) redirect("/");
+  if (!result.error) redirect(samePlace(get(form, "to")));
   return result;
 }
 
@@ -67,7 +70,7 @@ export async function signOutAction(): Promise<void> {
 
 export const createWorkspaceAction = async (form: FormData) => change(async (viewer) => {
   const { id, inviteToken } = await createWorkspace(viewer, fields(form));
-  return { goTo: `/w/${id}/details`, ...(inviteToken ? { link: await inviteLink(inviteToken) } : {}) };
+  return { goTo: `/w/${id}/details`, ...(inviteToken ? await inviteLink(viewer, inviteToken) : {}) };
 });
 export const updateDetailsAction = async (form: FormData) => change((viewer) => updateDetails(viewer, get(form, "workspaceId"), fields(form)));
 export const setStageAction = async (workspaceId: string, stage: string) => change((viewer) => setStage(viewer, workspaceId, stage));
@@ -96,9 +99,9 @@ export const deleteDocumentAction = async (form: FormData) => change(async (view
 
 export const addRequirementAction = async (form: FormData) => change((viewer) => addRequirement(viewer, get(form, "workspaceId"), get(form, "body")));
 
-export const inviteClientAction = async (form: FormData) => change(async (viewer) => ({ link: await inviteLink(await inviteClient(viewer, get(form, "workspaceId"), get(form, "email"))) }));
-export const inviteMemberAction = async (form: FormData) => change(async (viewer) => ({ link: await inviteLink(await inviteMember(viewer, fields(form), get(form, "workspaceId") || undefined)) }));
-export const newLinkAction = async (form: FormData) => change(async (viewer) => ({ link: await inviteLink(await newLink(viewer, get(form, "userId"))) }));
+export const inviteClientAction = async (form: FormData) => change(async (viewer) => inviteLink(viewer, await inviteClient(viewer, get(form, "workspaceId"), get(form, "email"))));
+export const inviteMemberAction = async (form: FormData) => change(async (viewer) => inviteLink(viewer, await inviteMember(viewer, fields(form), get(form, "workspaceId") || undefined)));
+export const newLinkAction = async (form: FormData) => change(async (viewer) => inviteLink(viewer, await newLink(viewer, get(form, "userId"))));
 export const addMemberAction = async (form: FormData) => change((viewer) => addMember(viewer, get(form, "workspaceId"), get(form, "userId")));
 export const removeMemberAction = async (form: FormData) => change((viewer) => removeMember(viewer, get(form, "workspaceId"), get(form, "userId")));
 export const setSwitchAction = async (workspaceId: string, userId: string, section: string, on: boolean) => change((viewer) => setSwitch(viewer, workspaceId, userId, section as Section, on));
@@ -121,5 +124,8 @@ export const clockInAction = async () => change((viewer) => clockIn(viewer));
 export const clockOutAction = async () => change((viewer) => clockOut(viewer));
 export const setShiftAction = async (form: FormData) => change((viewer) => setShift(viewer, get(form, "userId"), get(form, "remove") ? null : { ...fields(form), days: form.getAll("days") }));
 export const setDayAction = async (form: FormData) => change((viewer) => setDay(viewer, get(form, "userId"), get(form, "day"), get(form, "result")));
+
+export const setMailAction = async (kind: "work" | "attendance", on: boolean) => change((viewer) => setMail(viewer, kind, on === true));
+export const sendTestAction = async () => change((viewer) => sendTest(viewer));
 
 export const markReadAction = async (id?: string) => change((viewer) => markRead(viewer, id));

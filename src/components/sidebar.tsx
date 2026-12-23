@@ -69,8 +69,10 @@ export function Sidebar({ owner, name, job, unread, clock, asOf, clients }: Prop
           {!clients.length && <li className="px-2.5 text-[#a9beb6]">None yet</li>}
         </ul>
         <div className="mt-3 flex items-center gap-2.5 px-1.5">
-          <Avatar name={name} large />
-          <div className="min-w-0 flex-1 leading-tight"><p className="truncate">{name}</p><p className="truncate text-[0.8125rem] text-[#a9beb6]">{job}</p></div>
+          <Link href="/settings" aria-current={path === "/settings" ? "page" : undefined} title="Your settings" className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-md">
+            <Avatar name={name} large />
+            <span className="min-w-0 flex-1 leading-tight"><span className="block truncate group-hover:underline">{name}</span><span className="block truncate text-[0.8125rem] text-[#a9beb6]">{job}<span className="sr-only">, your settings</span></span></span>
+          </Link>
           <SignOut className="rounded-md p-2 text-[#c5d5ce] hover:bg-pine-2 hover:text-white" />
         </div>
       </nav>

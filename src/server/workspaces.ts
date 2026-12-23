@@ -3,11 +3,12 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { clientLogins, members, stageChanges, workspaces } from "@/db/schema";
-import { dayIn, fromLocal, longDate } from "@/lib/dates";
-import { STAGES, STAGE_LABEL, type Section, type Stage } from "@/lib/labels";
+import { clock, dayIn, fromLocal, longDate, weekday } from "@/lib/dates";
+import { HEADLINE, inSentence, STAGES, STAGE_LABEL, type Section, type Stage } from "@/lib/labels";
 import type { Viewer } from "./accounts";
 import { open, ownerOnly, type Workspace } from "./access";
 import { callInput, detailsInput, parse, workspaceInput } from "./input";
+import { forgetForClient, tellClient } from "./notices";
 import { inviteClientLogin } from "./people";
 
 export type WorkspaceSummary = {
@@ -71,23 +72,31 @@ export async function setStage(viewer: Viewer, workspaceId: string, value: unkno
     await tx.update(workspaces).set({ stage }).where(eq(workspaces.id, workspaceId));
     await tx.insert(stageChanges).values({ workspaceId, stage });
   });
+  await tellClient(viewer, { workspaceId, section: "details", topic: "stage", title: `Your ${inSentence(workspace.project)} ${HEADLINE[stage]}`, href: "/home" });
 }
 
 /** Marks what the client still has to send. Empty text clears it. */
 export async function setWaiting(viewer: Viewer, workspaceId: string, value: unknown): Promise<void> {
   ownerOnly(viewer);
-  await open(viewer, workspaceId);
+  const { workspace } = await open(viewer, workspaceId);
   const waitingFor = parse(z.string().trim().max(80, "Keep this under 80 characters."), value) || null;
   const db = await getDb();
   await db.update(workspaces).set({ waitingFor, waitingSince: waitingFor ? dayIn(viewer.timezone) : null }).where(eq(workspaces.id, workspaceId));
+  if (!waitingFor) await forgetForClient(workspaceId, "waiting");
+  else if (waitingFor !== workspace.waitingFor) await tellClient(viewer, { workspaceId, section: "details", topic: "waiting", title: `${viewer.name} is waiting for something from you`, detail: waitingFor, href: "/home" });
 }
 
 export async function setCall(viewer: Viewer, workspaceId: string, input: unknown): Promise<void> {
   ownerOnly(viewer);
-  await open(viewer, workspaceId);
+  const { workspace } = await open(viewer, workspaceId);
   const { meetUrl, nextCall } = parse(callInput, input);
   const db = await getDb();
-  await db.update(workspaces).set({ meetUrl, nextCallAt: nextCall ? fromLocal(nextCall, viewer.timezone) : null }).where(eq(workspaces.id, workspaceId));
+  const nextCallAt = nextCall ? fromLocal(nextCall, viewer.timezone) : null;
+  await db.update(workspaces).set({ meetUrl, nextCallAt }).where(eq(workspaces.id, workspaceId));
+  if (nextCallAt?.getTime() === workspace.nextCallAt?.getTime()) return;
+  if (!nextCallAt || nextCallAt < new Date()) return forgetForClient(workspaceId, "call");
+  const day = dayIn(viewer.timezone, nextCallAt);
+  await tellClient(viewer, { workspaceId, section: "details", topic: "call", title: `Your next call with ${viewer.name} is on ${weekday(day, "long")}, ${longDate(day, dayIn(viewer.timezone))} at ${clock(nextCallAt, viewer.timezone)}`, href: "/home" });
 }
 
 export async function archiveWorkspace(viewer: Viewer, workspaceId: string): Promise<void> {

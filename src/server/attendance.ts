@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, between, count, eq, gte, inArray, isNotNull, isNull, like, lt, lte } from "drizzle-orm";
+import { and, asc, between, count, eq, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, type Db, type Tx } from "@/db";
 import { attendance, notices, organisations, punches, shifts, users } from "@/db/schema";
@@ -9,6 +9,7 @@ import type { Viewer } from "./accounts";
 import { ownerOnly } from "./access";
 import { NotFoundError, UserError } from "./errors";
 import { parse, shiftInput } from "./input";
+import { forget } from "./notices";
 
 /**
  * Times always come from the server's clock, never from the browser.
@@ -39,6 +40,7 @@ export async function setShift(viewer: Viewer, userId: string, input: unknown, n
   const db = await getDb();
   await member(db, viewer, userId);
   await closeShifts(now); // Anything that ended under the old shift is settled first.
+  await forget(userId, "shift");
   if (input === null) {
     await db.delete(shifts).where(eq(shifts.userId, userId));
     return;
@@ -46,8 +48,7 @@ export async function setShift(viewer: Viewer, userId: string, input: unknown, n
   const { fullHours, ...rest } = parse(shiftInput, input);
   const shift = { ...rest, fullMinutes: Math.round(fullHours * 60), setAt: now };
   await db.insert(shifts).values({ userId, ...shift }).onConflictDoUpdate({ target: shifts.userId, set: shift });
-  await db.delete(notices).where(and(eq(notices.userId, userId), eq(notices.section, "attendance"), isNull(notices.readAt), like(notices.title, "Your shift is %")));
-  await db.insert(notices).values(news(userId, `Your shift is ${shiftLabel(shift)}, ${daysLabel(shift.days)}`, `Clock in when you start. ${duration(shift.fullMinutes)} of work counts as a full day.`));
+  await db.insert(notices).values({ ...news(userId, `Your shift is ${shiftLabel(shift)}, ${daysLabel(shift.days)}`, `Clock in when you start. ${duration(shift.fullMinutes)} of work counts as a full day.`), topic: "shift" });
 }
 
 type Current = { day: Day; start: Date; end: Date; fullMinutes: number; row: Row | null };

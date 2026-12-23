@@ -1,27 +1,45 @@
 import "server-only";
 import { closeShifts } from "./attendance";
+import { queueNews, sendQueued } from "./emails";
 
 const EVERY = 15_000;
-const store = globalThis as typeof globalThis & { __clockwork?: NodeJS.Timeout };
+type Job = { what: string; run: () => Promise<unknown>; busy?: boolean; last?: string };
+/** Email is separate, so a slow mail server never delays a shift. */
+const jobs: Job[] = [
+  { what: "check for finished shifts", run: () => closeShifts() },
+  { what: "send emails", run: async () => { await queueNews(); await sendQueued(); } },
+];
+const store = globalThis as typeof globalThis & { __clockwork?: NodeJS.Timeout; __ticked?: number };
 
-/** Checks for finished shifts while the server runs, whether or not anyone has the app open. */
-export function start() {
-  let busy = false;
-  let last = "";
-  const check = async () => {
-    if (busy) return;
-    busy = true;
+/** Runs each job once, unless its last run is still going. */
+export async function tick(): Promise<void> {
+  await Promise.all(jobs.map(async (job) => {
+    if (job.busy) return;
+    job.busy = true;
     try {
-      await closeShifts();
-      last = "";
+      await job.run();
+      job.last = "";
     } catch (error) {
       // It tries again in a moment, so say each problem once instead of filling the log.
-      if (String(error) !== last) console.error("Couldn’t check for finished shifts:", error);
-      last = String(error);
+      if (String(error) !== job.last) console.error(`Couldn’t ${job.what}:`, error);
+      job.last = String(error);
     }
-    busy = false;
-  };
+    job.busy = false;
+  }));
+}
+
+/** Vercel only runs code while it answers someone, so there open pages and a schedule call `nudge` instead. */
+const asleepBetweenVisits = () => Boolean(process.env.VERCEL);
+
+/** What happens while the server runs, whether or not anyone has the app open. */
+export function start() {
   clearInterval(store.__clockwork);
-  store.__clockwork = setInterval(() => void check(), EVERY);
-  store.__clockwork.unref();
+  if (!asleepBetweenVisits()) store.__clockwork = setInterval(() => void tick(), EVERY).unref();
+}
+
+/** Safe for anyone to call as often as they like: it does only what is due, and not more than every few seconds. */
+export async function nudge(): Promise<void> {
+  if (!asleepBetweenVisits() || Date.now() - (store.__ticked ?? 0) < EVERY) return;
+  store.__ticked = Date.now();
+  await tick();
 }

@@ -16,6 +16,7 @@ export function proxy(request: NextRequest) {
   ].join("; ");
   const headers = new Headers(request.headers);
   headers.set("Content-Security-Policy", policy); // Next.js reads the code from here and adds it to its own scripts.
+  headers.set("x-page", request.nextUrl.pathname + request.nextUrl.search); // So signing in can lead back here.
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
   return response;

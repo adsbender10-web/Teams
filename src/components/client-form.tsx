@@ -1,4 +1,5 @@
 import { createWorkspaceAction } from "@/app/actions";
+import { mailReady } from "@/server/mail";
 import { COLOURS } from "@/lib/labels";
 import { ActionForm, Cancel, Submit } from "./forms";
 import { Field, field } from "./ui";
@@ -22,7 +23,7 @@ export function NewClientForm({ usedColours }: { usedColours: string[] }) {
         </div>
       </fieldset>
       <Field label="Launch date" hint="You can leave this empty and add it later."><input name="launchOn" type="date" className={field} /></Field>
-      <Field label="Client’s email" hint="You’ll get an invite link to send them. Leave empty to invite them later."><input name="clientEmail" type="email" className={field} /></Field>
+      <Field label="Client’s email" hint={mailReady() ? "We’ll email them an invite as soon as you create this. Leave empty to invite them later." : "You’ll get an invite link to send them. Leave empty to invite them later."}><input name="clientEmail" type="email" className={field} /></Field>
       <div className="flex justify-end gap-2"><Cancel /><Submit>Create workspace</Submit></div>
     </ActionForm>
   );

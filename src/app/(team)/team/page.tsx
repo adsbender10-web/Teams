@@ -5,6 +5,7 @@ import { newLinkAction, setRemovedAction } from "@/app/actions";
 import { ActionForm, Cancel, Confirm, DialogButton, Submit } from "@/components/forms";
 import { InviteMemberForm } from "@/components/people-forms";
 import { Avatar, Dot, Empty } from "@/components/ui";
+import { mailReady } from "@/server/mail";
 import { listTeam } from "@/server/people";
 import { requireOwner } from "@/server/session";
 
@@ -37,8 +38,8 @@ export default async function Team() {
                   <DialogButton look="quiet" title={`New link for ${p.name}`} trigger="New link">
                     <ActionForm action={newLinkAction} linkFor={p.name}>
                       <input type="hidden" name="userId" value={p.id} />
-                      <p className="text-soft">Use this if {p.name} lost their invite or forgot their password. Any earlier link stops working.</p>
-                      <div className="mt-6 flex justify-end gap-2"><Cancel /><Submit>Make a new link</Submit></div>
+                      <p className="text-soft">Use this if {p.name} lost their invite or forgot their password. Any earlier link stops working.{mailReady() && ` We’ll email it to ${p.email}.`}</p>
+                      <div className="mt-6 flex justify-end gap-2"><Cancel /><Submit busy="Sending">{mailReady() ? "Send new link" : "Make a new link"}</Submit></div>
                     </ActionForm>
                   </DialogButton>
                   <Confirm trigger="Remove" title={`Remove ${p.name}?`} message="They’re signed out everywhere straight away and can’t get back in. Their past work and comments stay." confirm={`Remove ${p.name}`} action={setRemovedAction} values={{ userId: p.id, removed: "yes" }} />

@@ -10,7 +10,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const file = await findVersion(viewer, (await params).id);
     const picture = new URL(request.url).searchParams.has("view") ? pictureType(file.name) : undefined;
-    return new Response(readFile(file.key), {
+    return new Response(await readFile(file.key), {
       headers: {
         "content-type": picture ?? "application/octet-stream",
         "content-length": String(file.size),

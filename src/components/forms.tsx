@@ -19,7 +19,7 @@ export function ActionForm({ action, children, className, resetOnDone, linkFor }
   const close = useContext(CloseContext);
   const router = useRouter();
 
-  if (result.link) return <InviteLink link={result.link} name={linkFor} goTo={result.goTo} />;
+  if (result.link) return <InviteLink link={result.link} name={linkFor} goTo={result.goTo} emailed={result.emailed} notEmailed={result.notEmailed} />;
 
   return (
     <form
@@ -113,11 +113,13 @@ export function CopyButton({ text, children, look = "plain" }: { text: string; c
   );
 }
 
-function InviteLink({ link, name, goTo }: { link: string; name?: string; goTo?: string }) {
+function InviteLink({ link, name, goTo, emailed, notEmailed }: { link: string; name?: string; goTo?: string; emailed?: string; notEmailed?: string }) {
   const close = useContext(CloseContext);
   return (
     <div>
-      <p className="text-soft">Send this link to {name ?? "them"} yourself. They open it and choose their own password. It works once, for seven days, and won’t be shown again.</p>
+      {emailed && <p className="mb-3 font-medium">We emailed this link to {emailed}.</p>}
+      {notEmailed && <p role="alert" className="mb-3 text-alert">The email didn’t go out. {notEmailed}</p>}
+      <p className="text-soft">{emailed ? "If it doesn’t arrive, send the link yourself." : `Send this link to ${name ?? "them"} yourself.`} They open it and choose their own password. It works once, for seven days, and won’t be shown again.</p>
       <p className="my-4 rounded-md border border-edge bg-panel px-3 py-2 text-[0.8125rem] break-all select-all">{link}</p>
       <div className="flex flex-wrap gap-2">
         <CopyButton text={link} look="primary">Copy link</CopyButton>

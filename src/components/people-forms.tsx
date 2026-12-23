@@ -1,3 +1,4 @@
+import { mailReady } from "@/server/mail";
 import { addMemberAction, inviteClientAction, inviteMemberAction } from "@/app/actions";
 import { ActionForm, Cancel, Submit } from "./forms";
 import { Avatar, Field, field } from "./ui";
@@ -9,7 +10,7 @@ export function InviteMemberForm({ workspaceId }: { workspaceId?: string }) {
       <Field label="Name"><input name="name" required maxLength={80} className={field} /></Field>
       <Field label="Email" hint="They’ll use this to sign in."><input name="email" type="email" required className={field} /></Field>
       <Field label="What they do" hint="Such as Developer or Designer."><input name="jobTitle" maxLength={60} className={field} /></Field>
-      <div className="flex justify-end gap-2"><Cancel /><Submit>Make invite link</Submit></div>
+      <div className="flex justify-end gap-2"><Cancel /><Submit busy="Sending">{mailReady() ? "Send invite" : "Make invite link"}</Submit></div>
     </ActionForm>
   );
 }
@@ -44,7 +45,7 @@ export function InviteClientForm({ workspaceId, client, email }: { workspaceId: 
     <ActionForm action={inviteClientAction} className="space-y-5" linkFor={client}>
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <Field label="Their email" hint="They’ll use this to sign in."><input name="email" type="email" required defaultValue={email ?? ""} className={field} /></Field>
-      <div className="flex justify-end gap-2"><Cancel /><Submit>Make invite link</Submit></div>
+      <div className="flex justify-end gap-2"><Cancel /><Submit busy="Sending">{mailReady() ? "Send invite" : "Make invite link"}</Submit></div>
     </ActionForm>
   );
 }

@@ -1,8 +1,8 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { isHosted } from "@/lib/hosted";
+import { isHosted, samePlace } from "@/lib/hosted";
 import type { Section } from "@/lib/labels";
 import { SESSION_DAYS, viewerForToken, type Viewer } from "./accounts";
 import { accessTo, type Access } from "./access";
@@ -18,10 +18,15 @@ export async function setSessionCookie(token: string): Promise<void> {
 }
 export const clearSessionCookie = async () => { (await cookies()).delete(COOKIE); };
 
+async function toSignIn(): Promise<never> {
+  const to = samePlace((await headers()).get("x-page") ?? undefined);
+  redirect(to === "/" ? "/sign-in" : `/sign-in?to=${encodeURIComponent(to)}`);
+}
+
 /** Every page checks for itself. Layouts do not run again when moving between pages, so they cannot be relied on. */
 export async function requireTeam(): Promise<Viewer> {
   const viewer = await currentViewer();
-  if (!viewer) redirect("/sign-in");
+  if (!viewer) return toSignIn();
   if (viewer.role === "client") redirect("/home");
   return viewer;
 }
@@ -34,7 +39,7 @@ export async function requireOwner(): Promise<Viewer> {
 
 export async function requireClient(): Promise<Viewer> {
   const viewer = await currentViewer();
-  if (!viewer) redirect("/sign-in");
+  if (!viewer) return toSignIn();
   if (viewer.role !== "client") redirect("/week");
   return viewer;
 }

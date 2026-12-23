@@ -2,9 +2,9 @@
 
 import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
-import { moveTaskAction, setStageAction, setSwitchAction } from "@/app/actions";
+import { moveTaskAction, sendTestAction, setMailAction, setStageAction, setSwitchAction } from "@/app/actions";
 import { STAGES, STAGE_LABEL, STATUSES, STATUS_LABEL, type Stage, type Status } from "@/lib/labels";
-import { cx } from "./ui";
+import { button, cx } from "./ui";
 
 function useChange<T>(value: T) {
   const [shown, show] = useOptimistic(value);
@@ -62,12 +62,32 @@ export function StagePicker({ workspaceId, stage }: { workspaceId: string; stage
 }
 
 export function AccessSwitch({ workspaceId, userId, section, on, label }: { workspaceId: string; userId: string; section: string; on: boolean; label: string }) {
+  return <Switch on={on} label={label} save={(next) => setSwitchAction(workspaceId, userId, section, next)} />;
+}
+
+export function MailSwitch({ kind, on, label }: { kind: "work" | "attendance"; on: boolean; label: string }) {
+  return <Switch on={on} label={label} save={(next) => setMailAction(kind, next)} />;
+}
+
+function Switch({ on, label, save }: { on: boolean; label: string; save: (on: boolean) => Promise<{ error?: string }> }) {
   const { shown, error, run } = useChange(on);
   return (
     <button type="button" role="switch" aria-checked={shown} aria-label={label} title={error}
-      onClick={() => run(!shown, () => setSwitchAction(workspaceId, userId, section, !shown))}
-      className={cx("inline-flex h-5.5 w-9 items-center rounded-full p-0.5 transition-colors", shown ? "bg-action" : "bg-[#8b9b94]", error && "ring-2 ring-alert ring-offset-2")}>
+      onClick={() => run(!shown, () => save(!shown))}
+      className={cx("inline-flex h-5.5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors", shown ? "bg-action" : "bg-[#8b9b94]", error && "ring-2 ring-alert ring-offset-2")}>
       <span className={cx("size-4.5 rounded-full bg-white transition-transform", shown && "translate-x-3.5")} />
     </button>
+  );
+}
+
+export function TestEmail({ to }: { to: string }) {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<{ error?: string }>();
+  const send = () => start(async () => setResult(await sendTestAction().catch(() => ({ error: "That didn’t go through. Try again." }))));
+  return (
+    <div>
+      <button type="button" disabled={pending} onClick={send} className={button()}>{pending ? "Sending" : "Send me a test email"}</button>
+      <p role="status" className={cx("mt-2", result?.error ? "text-alert" : "text-soft")}>{!pending && result && (result.error ?? `Sent to ${to}. If you don’t see it, check the spam folder.`)}</p>
+    </div>
   );
 }

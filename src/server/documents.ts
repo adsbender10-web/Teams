@@ -7,12 +7,16 @@ import type { Viewer } from "./accounts";
 import { open, ownerOnly } from "./access";
 import { NotFoundError, UserError } from "./errors";
 import { parse, text } from "./input";
-import { notify } from "./notices";
-import { removeFile, saveFile } from "./storage";
+import { MAX_FILE_BYTES } from "@/lib/labels";
+import { notify, tellClient } from "./notices";
+import { type Part, removeFile, saveFile, sizeOf, tooLarge } from "./storage";
 
 /** Clients see the agency's name instead of which team member did something. */
 const shownAs = (viewer: Viewer, person: { id: string; name: string; role: string }) =>
   viewer.role !== "client" ? person.name : person.id === viewer.id ? "You" : person.role === "member" ? viewer.orgName : person.name;
+
+/** The name a client reads in an email about this person. */
+const nameForClient = (viewer: Viewer) => viewer.role === "owner" ? viewer.name : viewer.orgName;
 
 const who = { id: users.id, name: users.name, role: users.role };
 
@@ -70,14 +74,30 @@ function cleanName(raw: string): string {
   return name;
 }
 
-/** Adds a new document, or a new version when `documentId` is given. Older versions are kept. */
-export async function upload(viewer: Viewer, workspaceId: string, file: { name: string; body: ReadableStream<Uint8Array>; documentId?: string }): Promise<string> {
+type Incoming = { name: string; body: ReadableStream<Uint8Array>; documentId?: string; part?: Part };
+
+async function mayAdd(viewer: Viewer, workspaceId: string, documentId?: string) {
   const { workspace } = await open(viewer, workspaceId, "documents");
-  if (file.documentId && (await find(viewer, file.documentId)).doc.workspaceId !== workspaceId) throw new NotFoundError();
+  if (documentId && (await find(viewer, documentId)).doc.workspaceId !== workspaceId) throw new NotFoundError();
+  return workspace;
+}
+
+/** Keeps every part of a big file but the last, which goes to `upload`. */
+export async function uploadPart(viewer: Viewer, workspaceId: string, file: Incoming & { part: Part }): Promise<string> {
+  await mayAdd(viewer, workspaceId, file.documentId);
+  return saveFile(file.body, file.part);
+}
+
+/** Adds a new document, or a new version when `documentId` is given. Older versions are kept. */
+export async function upload(viewer: Viewer, workspaceId: string, file: Incoming): Promise<string> {
+  const workspace = await mayAdd(viewer, workspaceId, file.documentId);
   const fileName = cleanName(file.name);
-  const { key, size } = await saveFile(file.body);
+  const key = await saveFile(file.body, file.part);
   let id: string;
   try {
+    const size = await sizeOf(key);
+    if (size === null) throw new UserError("Part of that file didn’t arrive. Try again.");
+    if (size > MAX_FILE_BYTES) throw tooLarge();
     if (!size) throw new UserError("That file is empty.");
     const db = await getDb();
     id = await db.transaction(async (tx) => {
@@ -105,6 +125,7 @@ export async function upload(viewer: Viewer, workspaceId: string, file: { name: 
     workspaceId, section: "documents", title: file.documentId ? `${name} added a new version` : `${name} uploaded a file`,
     detail: fileName, href: `/w/${workspaceId}/documents?file=${id}`,
   }, "everyone");
+  await tellClient(viewer, { workspaceId, section: "documents", title: `${nameForClient(viewer)} ${file.documentId ? "added a new version" : "shared a file"}`, detail: fileName, href: `/home/documents?file=${id}` });
   return id;
 }
 
@@ -124,6 +145,7 @@ export async function commentOnDocument(viewer: Viewer, documentId: string, valu
   await db.insert(comments).values({ documentId, authorId: viewer.id, body });
   const name = viewer.role === "client" ? access.workspace.name : viewer.name;
   await notify(viewer, { workspaceId: doc.workspaceId, section: "documents", title: `${name} commented on ${doc.name}`, detail: body.slice(0, 200), href: `/w/${doc.workspaceId}/documents?file=${documentId}` }, "everyone");
+  await tellClient(viewer, { workspaceId: doc.workspaceId, section: "documents", title: `${nameForClient(viewer)} commented on ${doc.name}`, detail: body.slice(0, 200), href: `/home/documents?file=${documentId}` });
 }
 
 export async function deleteDocument(viewer: Viewer, documentId: string): Promise<void> {

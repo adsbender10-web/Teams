@@ -4,9 +4,10 @@ import { addDays, dayIn, fromLocal, longDate, shortDate, toLocal, weekOf, weekRa
 import { MAX_FILE_BYTES } from "@/lib/labels";
 import { acceptInvite, readInvite, signIn, signOut, viewerForToken } from "@/server/accounts";
 import { accessTo } from "@/server/access";
-import { deleteDocument, findVersion, getDocument, listDocuments, upload } from "@/server/documents";
-import { UserError } from "@/server/errors";
+import { deleteDocument, findVersion, getDocument, listDocuments, upload, uploadPart } from "@/server/documents";
+import { NotFoundError, UserError } from "@/server/errors";
 import { inviteClient, inviteMember, newLink, setRemoved, setSwitch } from "@/server/people";
+import { readFile } from "@/server/storage";
 import { createTask, getTask, moveTask, tasksBetween } from "@/server/tasks";
 import { createWorkspace, setCall, setStage, timeline } from "@/server/workspaces";
 import { agency, file, PASSWORD } from "./setup";
@@ -77,6 +78,30 @@ describe("documents", () => {
     expect(await count()).toBe(before);
     const id = await upload(a.owner, a.ralvon.id, file("exact.bin", new Uint8Array(MAX_FILE_BYTES)));
     await deleteDocument(a.owner, id);
+  });
+
+  it("puts big files back together, and refuses pieces that don't add up", async () => {
+    const send = (index: number, words: string, key?: string, who = a.owner, count = 3) => ({ who, file: { ...file("big.txt", words), part: { index, count, key } } });
+    const part = ({ who, file: f }: ReturnType<typeof send>) => uploadPart(who, a.ralvon.id, f);
+    const last = ({ who, file: f }: ReturnType<typeof send>) => upload(who, a.ralvon.id, f);
+    const key = await part(send(0, "one "));
+    expect(await part(send(1, "two ", key))).toBe(key);
+    const id = await last(send(2, "three", key));
+    const [version] = (await getDocument(a.owner, a.ralvon.id, id)).versions;
+    expect(version!.size).toBe(13);
+    const found = await findVersion(a.owner, version!.id);
+    expect(await new Response(await readFile(found.key)).text()).toBe("one two three");
+    await expect(last(send(2, "again", key))).rejects.toThrow(); // Never overwrites, or removes, a finished file.
+    expect(await new Response(await readFile(found.key)).text()).toBe("one two three");
+    await deleteDocument(a.owner, id);
+
+    const count = async () => (await readdir(".data/test-files")).length;
+    const before = await count();
+    await refused(last(send(2, "end", await part(send(0, "start")))), /didn’t arrive/);
+    expect(await count()).toBe(before);
+    await expect(part(send(1, "x", "../../etc/passwd"))).rejects.toBeInstanceOf(NotFoundError);
+    await expect(part(send(0, "x", undefined, a.owner, 99))).rejects.toBeInstanceOf(NotFoundError);
+    await expect(part(send(0, "x", undefined, a.kite.client))).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("ignores folders and hidden characters in file names", async () => {

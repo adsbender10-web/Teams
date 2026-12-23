@@ -22,6 +22,13 @@
       "when": 1798051881682,
       "tag": "0002_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798054978024,
+      "tag": "0003_emails",
+      "breakpoints": true
     }
   ]
 }

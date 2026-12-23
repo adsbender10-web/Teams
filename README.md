@@ -31,7 +31,7 @@ With an empty database:
 npm run setup -- --agency "Agency name" --name "Owner name" --email owner@agency.com
 ```
 
-It prints a link where the owner chooses a password. The owner then invites the team and clients from inside the app. The app doesn't send email yet, so each invite is a link to copy and send. Links work once, for seven days. "New link" on the Team and People pages also resets a forgotten password.
+It prints a link where the owner chooses a password. The owner then invites the team and clients from inside the app. Each invite is a link that works once, for seven days. It's emailed once email is set up (see "Email"); until then, copy and send it yourself. "New link" on the Team and People pages also resets a forgotten password.
 
 ## Who sees what
 
@@ -73,6 +73,40 @@ The owner gives each person a shift on the Attendance page: start and end, worki
 
 The server checks for finished shifts every 15 seconds (`src/server/clockwork.ts`), whether or not anyone has the app open. If the server was off, it catches up on the last 7 days when it starts again, and skips messages for shifts that ended more than 12 hours ago. A host that puts the server to sleep would delay the messages.
 
+## Email
+
+Without any settings, the app works as before and sends nothing. To turn email on, make a file called `.env` next to this README and restart the app. **Never put real passwords or keys in `.env.example` or any other file that goes to GitHub.** `.env` is ignored by git.
+
+**With Gmail** (good for trying it out). In the Google account, turn on 2-Step Verification, then create an app password. Your normal password won't work.
+
+```
+MAIL_FROM="7DOT Teams <you@gmail.com>"
+SMTP_HOST=smtp.gmail.com
+SMTP_USER=you@gmail.com
+SMTP_PASSWORD=the 16 letters, without spaces
+```
+
+Any other mailbox works the same way. Add `SMTP_PORT` if it isn't 465.
+
+**With [Resend](https://resend.com)** (better for the real website). Add your own domain there first, then:
+
+```
+MAIL_FROM="7DOT Teams <teams@yourdomain.com>"
+RESEND_API_KEY=re_...
+```
+
+**While testing**, add `MAIL_TEST_TO=you@gmail.com`. Every email then goes to you, whoever it was meant for. Remove it before going live. Without it, the demo accounts get nothing, because `demo.example` isn't a real address.
+
+The owner can send a test and see failed emails under their name in the menu.
+
+What gets sent:
+
+- **Invites and new-password links**, straight away. The link is never stored.
+- **The team:** what reaches their inbox in the app, including shift results. It waits two minutes, skips what was read meanwhile, and combines the rest, with at least ten minutes between emails to one person.
+- **Clients:** status changes, files and comments from the agency, planned calls, and what the owner is waiting for. Never tasks or team members' names.
+
+Everyone chooses what they get, on their settings page. A failed email is tried six times over about nine hours. Vault contents are never in an email, but titles and the start of comments are, so keep secrets in the vault. The rules are in `src/server/emails.ts`, covered by `tests/emails.test.ts`.
+
 ## On phones
 
 **Android.** The app in `android/` opens the hosted website full screen, and handles choosing files, saving downloads, opening Google Meet and having no internet. Changes to the website reach phones by themselves; a new APK is only needed when `android/` or the address changes. It needs Android 10 or newer.
@@ -99,9 +133,25 @@ The test app only works while the cable is connected.
 
 ## Not built yet
 
-- Email notifications, activity history and storage limits.
+- Activity history and storage limits.
+- A "forgot password" page. The owner sends a new link instead.
 
 ## Put it online
+
+### On Vercel
+
+1. Link the folder: `npx vercel link`.
+2. Make a free Supabase project in Singapore, next to where `vercel.json` runs the app. Copy its **Transaction pooler** address (Connect, at the top) into a Vercel variable called `DATABASE_URL`, for Production. Neon works too. Each deploy shuts Supabase's public web API out of every table (`src/db/lockdown.ts`).
+3. Add a **private** Blob store for files: `npx vercel blob create-store 7dot-files --access private`. It sets `BLOB_READ_WRITE_TOKEN`.
+4. Optional: `MAIL_FROM` and `RESEND_API_KEY` for email, and `APP_URL` if you use your own domain.
+5. Deploy with `npx vercel --prod`. The database is brought up to date first (`scripts/migrate.ts`).
+6. For the owner's account, set `SETUP_OWNER_EMAIL` (and `SETUP_OWNER`, `SETUP_AGENCY`) before the first deploy. The build log then shows a link where the owner chooses a password. It happens only while the database has no agency.
+
+`.vercelignore` keeps private data, `.env` files and the Android signing key from being uploaded.
+
+**Timed work.** Vercel runs nothing between visits. Shifts are closed and emails sent whenever someone has the app open, and once a day at about 8:30 pm India time. On the Pro plan, change the schedule in `vercel.json` to `* * * * *` so it happens every minute. Hours are always recorded up to the real end of the shift, however late it's closed.
+
+### On a server with a disk
 
 It needs a host that runs Node and has **Postgres** and **a disk that survives updates**. These steps are for Railway (about $5 a month and up; its free plan allows only one disk, and this needs two).
 
@@ -111,6 +161,7 @@ It needs a host that runs Node and has **Postgres** and **a disk that survives u
    - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
    - `FILES_DIR` = `/data/files`
    - `APP_URL` = its public address, starting with `https://` (Settings, Networking, Generate Domain)
+   - `MAIL_FROM` and `RESEND_API_KEY` for email. Railway blocks SMTP, including Gmail, below its Pro plan.
 4. Set the health check to `/api/health`. It only passes when the database, the disk and the settings all work.
 5. Deploy with `railway up`, then make the owner's account from inside the service: `railway ssh`, then `npm run setup` as above.
 6. Turn on daily backups for **both** volumes. They are off by default on the Hobby plan.

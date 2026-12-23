@@ -112,3 +112,10 @@ export async function acceptInvite(token: string, password: string): Promise<str
     return startSession(tx, invite.userId);
   });
 }
+
+/** A new agency with its owner. Returns the token for the link where the owner chooses a password. */
+export async function createAgency(tx: Tx, agency: { name: string; owner: string; email: string; timezone: string }): Promise<string> {
+  const [org] = await tx.insert(organisations).values({ name: agency.name, timezone: agency.timezone }).returning();
+  const [owner] = await tx.insert(users).values({ orgId: org!.id, name: agency.owner, email: agency.email.trim().toLowerCase(), role: "owner" }).returning();
+  return createInvite(tx, owner!.id);
+}

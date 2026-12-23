@@ -3,7 +3,7 @@
 import { Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { count, MAX_FILE_BYTES } from "@/lib/labels";
+import { count, MAX_FILE_BYTES, PART_BYTES } from "@/lib/labels";
 import { button, type Look } from "./ui";
 
 /** Sends files one at a time, so one that fails never stops the rest. */
@@ -28,10 +28,17 @@ export function UploadButton({ workspaceId, documentId, look = "primary", childr
 
   async function sendOne(file: File): Promise<string | null> {
     if (file.size > MAX_FILE_BYTES) return "files can be up to 25 MB.";
-    const query = new URLSearchParams({ workspace: workspaceId, ...(documentId ? { document: documentId } : {}) });
+    const parts = Math.max(1, Math.ceil(file.size / PART_BYTES));
+    const query = new URLSearchParams({ workspace: workspaceId, ...(documentId ? { document: documentId } : {}), parts: String(parts) });
     try {
-      const response = await fetch(`/api/documents?${query}`, { method: "POST", body: file, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } });
-      return response.ok ? null : ((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? "it didn’t upload. Try again.";
+      for (let part = 0; part < parts; part++) {
+        query.set("part", String(part));
+        const response = await fetch(`/api/documents?${query}`, { method: "POST", body: file.slice(part * PART_BYTES, (part + 1) * PART_BYTES), headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } });
+        const answer = (await response.json().catch(() => null)) as { error?: string; key?: string } | null;
+        if (!response.ok) return answer?.error ?? "it didn’t upload. Try again.";
+        if (answer?.key) query.set("key", answer.key);
+      }
+      return null;
     } catch {
       return "it didn’t upload. Check your connection, then try again.";
     }

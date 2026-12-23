@@ -1,7 +1,7 @@
 import "server-only";
 import path from "node:path";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
-import { needsSetting } from "@/lib/hosted";
+import { databaseUrl, needsSetting } from "@/lib/hosted";
 import { lock } from "./lock";
 import * as schema from "./schema";
 
@@ -13,13 +13,15 @@ const store = globalThis as typeof globalThis & { __db?: Promise<Db> };
 
 async function connect(): Promise<Db> {
   needsSetting("DATABASE_URL");
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   if (url) {
     const [{ drizzle }, { default: postgres }, { migrate }] = await Promise.all([
       import("drizzle-orm/postgres-js"), import("postgres"), import("drizzle-orm/postgres-js/migrator"),
     ]);
-    const db = drizzle(postgres(url), { schema });
-    await migrate(db, { migrationsFolder });
+    // Vercel runs many copies at once: each keeps few connections and lets them go. Its database was updated before the build (scripts/migrate.ts).
+    const vercel = Boolean(process.env.VERCEL);
+    const db = drizzle(postgres(url, vercel ? { max: 3, idle_timeout: 10, prepare: false } : {}), { schema });
+    if (!vercel) await migrate(db, { migrationsFolder });
     // Both drivers share the same query API; only the raw result type differs.
     return db as unknown as Db;
   }

@@ -1,8 +1,7 @@
 /** Creates an agency and its owner, and prints a link where the owner chooses a password. */
 import { parseArgs } from "node:util";
 import { getDb } from "@/db";
-import { organisations, users } from "@/db/schema";
-import { createInvite } from "@/server/accounts";
+import { createAgency } from "@/server/accounts";
 
 const { values } = parseArgs({ options: { agency: { type: "string" }, name: { type: "string" }, email: { type: "string" }, timezone: { type: "string", default: "Asia/Kolkata" } } });
 if (!values.agency || !values.name || !values.email?.includes("@")) {
@@ -11,10 +10,6 @@ if (!values.agency || !values.name || !values.email?.includes("@")) {
 }
 const { agency, name, email, timezone } = values;
 const db = await getDb();
-const token = await db.transaction(async (tx) => {
-  const [org] = await tx.insert(organisations).values({ name: agency, timezone }).returning();
-  const [owner] = await tx.insert(users).values({ orgId: org!.id, name, email: email.trim().toLowerCase(), role: "owner" }).returning();
-  return createInvite(tx, owner!.id);
-});
+const token = await db.transaction((tx) => createAgency(tx, { name: agency, owner: name, email, timezone }));
 console.log(`\n${agency} is ready. ${name} can choose a password here (works once, for seven days):\n\n  ${process.env.APP_URL || "http://localhost:3000"}/invite/${token}\n`);
 process.exit(0);

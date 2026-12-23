@@ -6,7 +6,7 @@ import { Timeline } from "@/components/timeline";
 import { button } from "@/components/ui";
 import { UploadButton } from "@/components/upload";
 import { clock, dayIn, longDate, shortDate } from "@/lib/dates";
-import { count, type Stage } from "@/lib/labels";
+import { count, HEADLINE, inSentence } from "@/lib/labels";
 import { listDocuments } from "@/server/documents";
 import { ownerName } from "@/server/people";
 import { listRequirements } from "@/server/requirements";
@@ -14,10 +14,6 @@ import { timeline, upcomingCall } from "@/server/workspaces";
 import { clientWorkspace } from "../client";
 
 export const metadata: Metadata = { title: "Home" };
-
-const HEADLINE: Record<Stage, string> = { planning: "is being planned", development: "is in development", review: "is ready for you to review", live: "is live" };
-/** "Payments app" reads as "payments app" in a sentence, but "CRM" stays as it is. */
-const inSentence = (name: string) => /^[A-Z][a-z]/.test(name) ? name[0]!.toLowerCase() + name.slice(1) : name;
 
 export default async function ClientHome() {
   const { viewer, workspace: w } = await clientWorkspace();

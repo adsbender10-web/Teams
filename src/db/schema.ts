@@ -30,6 +30,11 @@ export const users = pgTable("users", {
   /** Empty until the person opens their invite and chooses a password. */
   passwordHash: text("password_hash"),
   disabledAt: at("disabled_at"),
+  /** Which news also goes out by email. */
+  mailWork: boolean("mail_work").notNull().default(true),
+  mailAttendance: boolean("mail_attendance").notNull().default(true),
+  /** When news was last emailed, so busy days don't fill anyone's mailbox. */
+  mailedAt: at("mailed_at"),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex("users_email").on(sql`lower(${t.email})`),
@@ -246,6 +251,21 @@ export const punches = pgTable("punches", {
   uniqueIndex("punches_one_open").on(t.userId).where(sql`${t.outAt} is null`),
 ]);
 
+/** News waiting to be emailed. A sent email is deleted from here, so no copy of its text is kept. Invites never pass through, because their links are secret. */
+export const emails = pgTable("emails", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  html: text("html").notNull(),
+  tries: integer("tries").notNull().default(0),
+  nextTryAt: at("next_try_at").notNull().defaultNow(),
+  /** Why the last try didn't work, in plain words. */
+  problem: text("problem"),
+  gaveUpAt: at("gave_up_at"),
+  createdAt: createdAt(),
+}, (t) => [index("emails_waiting").on(t.nextTryAt).where(sql`${t.gaveUpAt} is null`)]);
+
 export const notices = pgTable("notices", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -256,6 +276,10 @@ export const notices = pgTable("notices", {
   title: text("title").notNull(),
   detail: text("detail"),
   href: text("href").notNull(),
+  /** Newer news on the same topic replaces older news nobody has read yet, such as a corrected status. */
+  topic: text("topic"),
   readAt: at("read_at"),
+  /** Set once it went into an email. */
+  emailedAt: at("emailed_at"),
   createdAt: createdAt(),
-}, (t) => [index("notices_user").on(t.userId, t.createdAt)]);
+}, (t) => [index("notices_user").on(t.userId, t.createdAt), index("notices_to_email").on(t.createdAt).where(sql`${t.emailedAt} is null and ${t.readAt} is null`)]);
