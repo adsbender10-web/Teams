@@ -1,13 +1,15 @@
-import { Check, MessageSquare, Plus, Users, X } from "lucide-react";
+import { MessageSquare, Plus, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { commentOnTaskAction, deleteTaskAction } from "@/app/actions";
 import { CommentForm } from "@/components/comment-form";
 import { StatusPicker } from "@/components/controls";
 import { Confirm, DialogButton } from "@/components/forms";
+import { TaskFilters } from "@/components/task-filters";
 import { TaskForm } from "@/components/task-forms";
 import { Avatar, button, cx, Empty, Talk } from "@/components/ui";
 import { dayIn, longDate, moment, shortDate, weekday, weekOf } from "@/lib/dates";
+import { filterQuery, filterTasks, readFilters } from "@/lib/filters";
 import { count, PRIORITY_LABEL, STATUS_LABEL, STATUSES } from "@/lib/labels";
 import { getRequirement } from "@/server/requirements";
 import { orNotFound, requireSection, requireTeam } from "@/server/session";
@@ -16,7 +18,7 @@ import { assignable, board, getTask, type FullTask, type Person, type Task } fro
 export const metadata: Metadata = { title: "Tasks" };
 const DONE_SHOWN = 5;
 
-type Search = Promise<{ task?: string; new?: string; who?: string; all?: string }>;
+type Search = Promise<{ task?: string; new?: string; who?: string; priority?: string; due?: string; all?: string }>;
 
 export default async function TasksPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   const [{ id }, search] = await Promise.all([params, searchParams]);
@@ -30,12 +32,11 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
   ]);
   const today = dayIn(viewer.timezone);
   const week = weekOf(today);
-  const who = people.find((p) => p.id === search.who);
-  const tasks = who ? all.filter((t) => t.people.some((p) => p.id === who.id)) : all;
-  const at = (extra: Record<string, string | undefined>) => {
-    const query = new URLSearchParams(Object.entries({ who: who?.id, all: search.all, ...extra }).filter((e): e is [string, string] => Boolean(e[1])));
-    return `/w/${id}/tasks${query.size ? `?${query}` : ""}`;
-  };
+  // The columns are the statuses, so there is no filter for those here.
+  const filters = readFilters({ who: search.who, priority: search.priority, due: search.due }, { people: people.map((p) => p.id) });
+  const tasks = filterTasks(all, filters, today);
+  const path = `/w/${id}/tasks`;
+  const at = (extra: Record<string, string | undefined>) => path + filterQuery({ ...filters, all: search.all, ...extra });
 
   return (
     <div className={cx("min-h-0 flex-1 xl:overflow-y-auto", open && "xl:grid xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_21rem]")}>
@@ -55,15 +56,8 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
               );
             })}
           </ol>
-          <div className="flex items-center gap-2">
-            <details name="who" className="relative">
-              <summary className={button("quiet", "list-none [&::-webkit-details-marker]:hidden")}><Users />{who?.name ?? "Everyone"}</summary>
-              <ul className="absolute right-0 z-10 mt-1 min-w-44 rounded-lg border border-edge bg-white p-1 shadow-lg">
-                {[undefined, ...people].map((p) => (
-                  <li key={p?.id ?? "all"}><Link href={at({ who: p?.id })} aria-current={who?.id === p?.id ? "true" : undefined} className="flex items-center justify-between gap-3 rounded-md px-3 py-1.5 hover:bg-panel">{p?.name ?? "Everyone"}{who?.id === p?.id && <Check className="size-4" />}</Link></li>
-                ))}
-              </ul>
-            </details>
+          <div className="flex flex-wrap items-center gap-2">
+            {all.length > 0 && <TaskFilters path={path} now={filters} people={people} />}
             {owner && (
               <DialogButton look="primary" title={requirement ? "Turn into tasks" : "Add task"} openNow={Boolean(search.new)} trigger={<><Plus />Add task</>}>
                 <TaskForm workspaceId={id} people={people} requirement={requirement} />

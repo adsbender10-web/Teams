@@ -62,6 +62,13 @@ export async function openTasks(viewer: Viewer): Promise<Task[]> {
   return load(and(await visible(viewer), ne(tasks.status, "done")));
 }
 
+const RECENT = 90 * 86_400_000;
+/** What was finished in the last 90 days, newest first. Each client's board has all of it. */
+export async function doneTasks(viewer: Viewer): Promise<Task[]> {
+  const list = await load(and(await visible(viewer), eq(tasks.status, "done"), gte(tasks.doneAt, new Date(Date.now() - RECENT))));
+  return list.sort((a, b) => b.doneAt!.getTime() - a.doneAt!.getTime());
+}
+
 /** Finds a task and checks the viewer may see its board. */
 async function find(viewer: Viewer, taskId: string) {
   if (!z.uuid().safeParse(taskId).success) throw new NotFoundError();

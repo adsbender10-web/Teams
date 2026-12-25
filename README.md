@@ -73,6 +73,12 @@ The owner gives each person a shift on the Attendance page: start and end, worki
 
 The server checks for finished shifts every 15 seconds (`src/server/clockwork.ts`), whether or not anyone has the app open. If the server was off, it catches up on the last 7 days when it starts again, and skips messages for shifts that ended more than 12 hours ago. A host that puts the server to sleep would delay the messages.
 
+## Search and filters
+
+The search box in the menu finds clients, tasks, files (by the name of any version) and what clients asked for. Every word has to match, in any order, and a client's name narrows it down: "ralvon login". People only find what they can already open, so turning a switch off also takes it out of their search (`src/server/search.ts`). Clients have the search on their Documents page instead. Vault items are never searched, because the server can't read them.
+
+Tasks can be filtered by client, person, status, priority and due date. The filters are part of the page's address, so a filtered page can be bookmarked.
+
 ## Email
 
 Without any settings, the app works as before and sends nothing. To turn email on, make a file called `.env` next to this README and restart the app. **Never put real passwords or keys in `.env.example` or any other file that goes to GitHub.** `.env` is ignored by git.

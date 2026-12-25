@@ -1,12 +1,13 @@
 "use client";
 
-import { CalendarDays, Clock as ClockIcon, Inbox, Menu, SquareCheck, Users, X } from "lucide-react";
+import { CalendarDays, Clock as ClockIcon, Inbox, Menu, Search, SquareCheck, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { MyClock } from "@/server/attendance";
 import { Clock } from "./clock";
 import { Logo } from "./logo";
+import { SearchBox } from "./search-box";
 import { SignOut } from "./sign-out";
 import { Avatar, cx } from "./ui";
 
@@ -36,6 +37,7 @@ export function Sidebar({ owner, name, job, unread, clock, asOf, clients }: Prop
     <div className="on-dark bg-pine text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
       <div className="flex h-14 items-center justify-between px-4 lg:h-auto lg:px-5 lg:pt-6 lg:pb-5">
         <Link href="/week" className="rounded-sm"><Logo className="h-5.5" /></Link>
+        <Link href="/search" aria-label="Search" className="ml-auto rounded-md p-2 lg:hidden"><Search /></Link>
         <button type="button" className="relative -mr-2 rounded-md p-2 lg:hidden" aria-expanded={open} aria-controls="menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}>
           {open ? <X /> : <Menu />}
           {!open && unread > 0 && <span className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-marigold" />}
@@ -43,6 +45,7 @@ export function Sidebar({ owner, name, job, unread, clock, asOf, clients }: Prop
       </div>
       <Clock key={`${clock.state} ${asOf}`} clock={clock} asOf={asOf} />
       <nav id="menu" aria-label="Main" className={cx("flex-col px-3 pb-4 lg:flex lg:min-h-0 lg:flex-1", open ? "fixed inset-x-0 top-14 bottom-0 z-30 flex bg-pine" : "hidden")}>
+        <SearchBox dark className="mb-3 hidden lg:block" />
         <ul className="space-y-0.5">
           {links.map(({ href, label, icon: Icon, count }) => (
             <li key={href}>
