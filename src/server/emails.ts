@@ -5,7 +5,7 @@ import { getDb } from "@/db";
 import { emails, members, notices, users, workspaces } from "@/db/schema";
 import { appUrl } from "@/lib/hosted";
 import { count } from "@/lib/labels";
-import { readInvite, type Viewer } from "./accounts";
+import { createReset, readInvite, type Viewer } from "./accounts";
 import { ownerOnly } from "./access";
 import { UserError } from "./errors";
 import { canReach, deliver, MailError, mailReady, testInbox } from "./mail";
@@ -144,6 +144,23 @@ export async function emailInvite(viewer: Viewer, token: string, url: string): P
   } catch (error) {
     if (!(error instanceof MailError)) throw error;
     return { notEmailed: error.message };
+  }
+}
+
+/** Emails a link to choose a new password, if the address belongs to someone. Never says which, not even to the person asking. */
+export async function emailReset(email: string, urlFor: (token: string) => string): Promise<void> {
+  if (!mailReady() || !canReach(email.trim())) return;
+  const reset = await createReset(email);
+  if (!reset) return;
+  const url = urlFor(reset.token);
+  const intro = "Someone asked for a new password for your account. If it was you, use this link to choose one.";
+  const footer = "The link works once, for one hour. If you didn’t ask for it, ignore this email. Your password stays the same.";
+  const subject = "Choose a new password for 7DOT Teams";
+  try {
+    await deliver({ id: randomUUID(), to: reset.email, subject, text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(`${heading("Choose a new password")}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, "Choose a new password")}`, footer) });
+  } catch (error) {
+    if (!(error instanceof MailError)) throw error;
+    console.error("A new password link wasn’t emailed:", error.message);
   }
 }
 

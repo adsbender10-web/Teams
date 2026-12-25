@@ -10,6 +10,9 @@ export const SESSION_DAYS = 14;
 const INVITE_DAYS = 7;
 const TRIES = 8;
 const TRY_WINDOW = 15 * 60_000;
+const HOUR = 60 * 60_000;
+/** Enough for a lost email, too few to flood someone’s mailbox. */
+const RESETS_AN_HOUR = 3;
 export const MIN_PASSWORD = 12;
 
 /** The signed-in person. Passed to every function that reads or changes data. */
@@ -40,9 +43,9 @@ async function startSession(db: Db | Tx, userId: string): Promise<string> {
 }
 
 /** Counts the try before checking the password, so parallel guesses cannot slip past the limit. */
-async function countTry(db: Db, key: string): Promise<void> {
+async function countTry(db: Db, key: string, most = TRIES, within = TRY_WINDOW): Promise<void> {
   const now = new Date();
-  const resetsAt = new Date(now.getTime() + TRY_WINDOW);
+  const resetsAt = new Date(now.getTime() + within);
   const [row] = await db
     .insert(signInAttempts).values({ key, count: 1, resetsAt })
     .onConflictDoUpdate({
@@ -53,7 +56,7 @@ async function countTry(db: Db, key: string): Promise<void> {
       },
     })
     .returning();
-  if (row!.count > TRIES) {
+  if (row!.count > most) {
     const minutes = Math.max(1, Math.ceil((row!.resetsAt.getTime() - now.getTime()) / 60_000));
     throw new UserError(`Too many tries. Wait ${minutes} ${minutes === 1 ? "minute" : "minutes"}, then try again.`);
   }
@@ -69,6 +72,7 @@ export async function signIn(email: string, password: string): Promise<string> {
   if (!user || !correct || user.disabledAt) throw new UserError("That email and password don’t match.");
   await db.delete(signInAttempts).where(eq(signInAttempts.key, key));
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
+  await db.delete(signInAttempts).where(lt(signInAttempts.resetsAt, new Date()));
   return startSession(db, user.id);
 }
 
@@ -83,6 +87,25 @@ export async function createInvite(db: Db | Tx, userId: string): Promise<string>
   await db.delete(invites).where(eq(invites.userId, userId));
   await db.insert(invites).values({ tokenHash: hashToken(token), userId, expiresAt: new Date(Date.now() + INVITE_DAYS * DAY) });
   return token;
+}
+
+/** Counts every request the same way, whether or not anyone uses the address, so this can't be used to find out who does. */
+export async function countReset(email: string): Promise<void> {
+  await countTry(await getDb(), `reset:${hashToken(email.trim().toLowerCase())}`, RESETS_AN_HOUR, HOUR);
+}
+
+/**
+ * A link for someone who forgot their password, for one hour. Send it only to the address it returns.
+ * Anyone can ask for one, so it leaves the person's password and any link from the owner working.
+ */
+export async function createReset(email: string): Promise<{ token: string; email: string } | null> {
+  const db = await getDb();
+  const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(and(eq(sql`lower(${users.email})`, email.trim().toLowerCase()), isNull(users.disabledAt)));
+  if (!user) return null;
+  const token = newToken();
+  await db.delete(invites).where(and(eq(invites.userId, user.id), lt(invites.expiresAt, new Date())));
+  await db.insert(invites).values({ tokenHash: hashToken(token), userId: user.id, expiresAt: new Date(Date.now() + HOUR) });
+  return { token, email: user.email };
 }
 
 export async function readInvite(token: string) {
@@ -109,6 +132,8 @@ export async function acceptInvite(token: string, password: string): Promise<str
     if (!used.length) throw new NotFoundError();
     await tx.update(users).set({ passwordHash }).where(eq(users.id, invite.userId));
     await tx.delete(sessions).where(eq(sessions.userId, invite.userId));
+    await tx.delete(invites).where(eq(invites.userId, invite.userId)); // Any other link would let someone change it again.
+    await tx.delete(signInAttempts).where(eq(signInAttempts.key, `email:${hashToken(invite.email.toLowerCase())}`));
     return startSession(tx, invite.userId);
   });
 }

@@ -3,11 +3,12 @@ import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db";
-import { emails, notices, users } from "@/db/schema";
+import { emails, invites, notices, users } from "@/db/schema";
 import { samePlace } from "@/lib/hosted";
+import { acceptInvite, countReset, readInvite, signIn, viewerForToken } from "@/server/accounts";
 import { closeShifts, setShift } from "@/server/attendance";
 import { commentOnDocument, upload } from "@/server/documents";
-import { emailInvite, mailSettings, newsEmail, queueNews, sendQueued, sendTest, setMail } from "@/server/emails";
+import { emailInvite, emailReset, mailSettings, newsEmail, queueNews, sendQueued, sendTest, setMail } from "@/server/emails";
 import { NotFoundError } from "@/server/errors";
 import { canReach, mailReady } from "@/server/mail";
 import { markRead } from "@/server/notices";
@@ -15,7 +16,7 @@ import { inviteMember, newLink, setRemoved, setSwitch } from "@/server/people";
 import { addRequirement } from "@/server/requirements";
 import { commentOnTask, createTask } from "@/server/tasks";
 import { setCall, setStage, setWaiting } from "@/server/workspaces";
-import { agency, file } from "./setup";
+import { agency, file, PASSWORD } from "./setup";
 
 /** A tiny real mail server, so these tests go over the wire. */
 type Got = { to: string; raw: string; text: string };
@@ -256,4 +257,73 @@ it("escapes what people typed", () => {
 
 it("only returns to pages of this app after signing in", () => {
   expect(["/w/1/tasks?task=2", "//evil.dev", "/\\evil.dev", "https://evil.dev", "/\t/evil.dev", undefined, ""].map(samePlace)).toEqual(["/w/1/tasks?task=2", "/", "/", "/", "/", "/", "/"]);
+});
+
+describe("a forgotten password", () => {
+  const url = (token: string) => `https://teams.test/invite/${token}`;
+  const ask = async (email: string) => {
+    got.length = 0;
+    await emailReset(email, url);
+    return got.map((m) => ({ to: m.to, token: /invite\/([\w-]+)/.exec(m.text)![1]! }));
+  };
+
+  it("emails a link that sets a new password once, and signs out everywhere else", async () => {
+    const before = await signIn(a.kite.client.email, PASSWORD);
+    const [mail] = await ask(` ${a.kite.client.email.toUpperCase()} `);
+    expect(mail!.to).toBe(a.kite.client.email);
+    expect(await signIn(a.kite.client.email, PASSWORD)).toBeTruthy(); // Asking alone changes nothing.
+    const after = await acceptInvite(mail!.token, "a brand new password");
+    expect((await viewerForToken(after))!.id).toBe(a.kite.client.id);
+    expect(await viewerForToken(before)).toBeNull();
+    await expect(signIn(a.kite.client.email, PASSWORD)).rejects.toThrow(/don’t match/);
+    await expect(acceptInvite(mail!.token, "yet another password")).rejects.toThrow();
+  });
+
+  it("lasts an hour, keeps the owner's link working, and ends every link once one is used", async () => {
+    const fromOwner = await newLink(a.owner, a.ekansh.id);
+    const [first] = await ask(a.ekansh.email);
+    const [second] = await ask(a.ekansh.email);
+    expect(await readInvite(fromOwner)).toBeTruthy();
+    const ends = (await (await getDb()).select().from(invites).where(eq(invites.userId, a.ekansh.id))).map((i) => i.expiresAt.getTime() - Date.now()).sort((x, y) => x - y);
+    expect(ends).toHaveLength(3);
+    expect(ends[1]).toBeLessThanOrEqual(3_600_000);
+    await acceptInvite(second!.token, PASSWORD);
+    expect(await readInvite(first!.token)).toBeNull();
+    expect(await readInvite(fromOwner)).toBeNull();
+  });
+
+  it("sends nothing to strangers or removed people, and nothing while email is off", async () => {
+    expect(await ask("nobody@mail-check.dev")).toEqual([]);
+    expect(await ask("")).toEqual([]);
+    await setRemoved(a.owner, a.ashutosh.id, true);
+    expect(await ask(a.ashutosh.email)).toEqual([]);
+    await setRemoved(a.owner, a.ashutosh.id, false);
+    vi.stubEnv("SMTP_HOST", "");
+    expect(await ask(a.ashutosh.email)).toEqual([]);
+  });
+
+  it("stops after three an hour, the same for a stranger's address", async () => {
+    for (const email of [a.owner.email, "stranger@mail-check.dev"]) {
+      const tries = await Promise.allSettled(Array.from({ length: 5 }, () => countReset(email)));
+      expect(tries.filter((t) => t.status === "fulfilled")).toHaveLength(3);
+      await expect(countReset(email.toUpperCase())).rejects.toThrow(/Too many tries. Wait (59|60) minutes/);
+    }
+  });
+
+  it("lets someone back in who was locked out by wrong guesses", async () => {
+    await Promise.all(Array.from({ length: 9 }, () => signIn(a.ashutosh.email, "guess guess guess").catch(() => null)));
+    await expect(signIn(a.ashutosh.email, PASSWORD)).rejects.toThrow(/Too many tries/);
+    const [mail] = await ask(a.ashutosh.email);
+    await acceptInvite(mail!.token, PASSWORD);
+    expect(await signIn(a.ashutosh.email, PASSWORD)).toBeTruthy();
+  });
+
+  it("keeps quiet towards the person asking when the mail server refuses", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    refuse = true;
+    await emailReset(a.owner.email, url);
+    expect(log.mock.calls.flat().join(" ")).not.toContain("invite/");
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
 });

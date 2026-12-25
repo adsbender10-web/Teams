@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { Section } from "@/lib/labels";
 import { appUrl, needsSetting, samePlace } from "@/lib/hosted";
-import { acceptInvite, signIn, signOut, type Viewer } from "@/server/accounts";
+import { acceptInvite, countReset, signIn, signOut, type Viewer } from "@/server/accounts";
 import { clockIn, clockOut, setDay, setShift } from "@/server/attendance";
 import { commentOnDocument, deleteDocument } from "@/server/documents";
-import { emailInvite, sendTest, setMail } from "@/server/emails";
+import { emailInvite, emailReset, sendTest, setMail } from "@/server/emails";
 import { NotFoundError, UserError } from "@/server/errors";
 import { markRead } from "@/server/notices";
 import { addMember, inviteClient, inviteMember, newLink, removeMember, setRemoved, setSwitch } from "@/server/people";
@@ -42,11 +43,16 @@ async function explain(run: () => Promise<Result | void>): Promise<Result> {
   }
 }
 
+/** Where a link to choose a password points. On the real website never the address in the request, which anyone can make up. */
+async function linkMaker(): Promise<(token: string) => string> {
+  const host = (await headers()).get("host");
+  needsSetting("APP_URL");
+  return (token) => `${process.env.NODE_ENV === "production" ? appUrl() : `http://${host}`}/invite/${token}`;
+}
+
 /** Emails the link if email is set up. The owner always gets it to copy too. */
 async function inviteLink(viewer: Viewer, token: string): Promise<Result> {
-  const host = (await headers()).get("host");
-  needsSetting("APP_URL"); // So invite links point to the right place.
-  const link = `${process.env.NODE_ENV === "production" ? appUrl() : `http://${host}`}/invite/${token}`;
+  const link = (await linkMaker())(token);
   return { link, ...(await emailInvite(viewer, token, link)) };
 }
 
@@ -54,6 +60,16 @@ export async function signInAction(form: FormData): Promise<Result> {
   const result = await explain(async () => { await setSessionCookie(await signIn(get(form, "email"), get(form, "password"))); });
   if (!result.error) redirect(samePlace(get(form, "to")));
   return result;
+}
+
+/** Answers the same way for every address, and sends the email afterwards, so even the time it takes says nothing. */
+export async function forgotAction(form: FormData): Promise<Result> {
+  const email = get(form, "email");
+  const result = await explain(() => countReset(email));
+  if (result.error) return result;
+  const urlFor = await linkMaker();
+  after(() => emailReset(email, urlFor));
+  redirect("/forgot?sent=yes");
 }
 
 export async function acceptInviteAction(form: FormData): Promise<Result> {

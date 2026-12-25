@@ -99,6 +99,8 @@ RESEND_API_KEY=re_...
 
 The owner can send a test and see failed emails under their name in the menu.
 
+**Forgotten passwords.** Once email is on, the sign-in page has a "Forgot your password?" link. It emails a link that works once, for one hour, at most three times an hour for each address. The page never says whether an address has an account. The vault has its own password, which this doesn't change.
+
 What gets sent:
 
 - **Invites and new-password links**, straight away. The link is never stored.
@@ -134,7 +136,6 @@ The test app only works while the cable is connected.
 ## Not built yet
 
 - Activity history and storage limits.
-- A "forgot password" page. The owner sends a new link instead.
 
 ## Put it online
 
