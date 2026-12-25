@@ -58,3 +58,10 @@ export async function recordEverywhere(tx: Tx, actor: Viewer, userId: string, ki
     select workspace_id, ${actor.id}::uuid, ${ACTIVITY[kind][0]}, ${kind}, ${subject.slice(0, 200)}
     from (select workspace_id from members where user_id = ${userId}::uuid union select workspace_id from client_logins where user_id = ${userId}::uuid) places`);
 }
+
+/** The same entry in every client of the agency. */
+export async function recordForAll(tx: Tx, actor: Viewer, kind: ActivityKind, subject: string): Promise<void> {
+  await tx.execute(sql`
+    insert into activity (workspace_id, actor_id, section, kind, subject)
+    select id, ${actor.id}::uuid, ${ACTIVITY[kind][0]}, ${kind}, ${subject.slice(0, 200)} from workspaces where org_id = ${actor.orgId}::uuid`);
+}

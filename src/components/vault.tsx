@@ -21,7 +21,7 @@ type Props = {
 };
 
 /** Runs something that needs the right password or key, and says so plainly when it isn't. */
-async function trying(run: () => Promise<Result | void>, wrong: string): Promise<Result> {
+export async function trying(run: () => Promise<Result | void>, wrong: string): Promise<Result> {
   try {
     return (await run()) ?? {};
   } catch (error) {
@@ -29,8 +29,8 @@ async function trying(run: () => Promise<Result | void>, wrong: string): Promise
     throw error;
   }
 }
-const text = (form: FormData, name: string) => String(form.get(name) ?? "");
-function newPassword(form: FormData): { password: string } | { error: string } {
+export const text = (form: FormData, name: string) => String(form.get(name) ?? "");
+export function newPassword(form: FormData): { password: string } | { error: string } {
   const password = text(form, "password");
   if (password.length < MIN_VAULT_PASSWORD) return { error: `Use at least ${MIN_VAULT_PASSWORD} characters.` };
   return password === text(form, "again") ? { password } : { error: "The two passwords don’t match." };
@@ -63,7 +63,7 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
 }
 const Badge = () => <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-action text-white"><Lock className="size-5" aria-hidden="true" /></span>;
 
-function NewPasswordFields({ label = "Vault password" }: { label?: string }) {
+export function NewPasswordFields({ label = "Vault password" }: { label?: string }) {
   return (
     <>
       <PasswordField name="password" label={label} autoComplete="new-password" minLength={MIN_VAULT_PASSWORD} hint={`At least ${MIN_VAULT_PASSWORD} characters. Don’t reuse the password you sign in with.`} />
@@ -128,7 +128,7 @@ function SetUpOwner({ me }: { me: string }) {
   );
 }
 
-function RecoveryKey({ value }: { value: string }) {
+export function RecoveryKey({ value }: { value: string }) {
   return (
     <div className="mt-4 rounded-lg border border-edge bg-panel p-4 text-ink">
       <p className="mb-3 font-mono text-base leading-relaxed break-words select-all">{value}</p>
@@ -136,8 +136,8 @@ function RecoveryKey({ value }: { value: string }) {
     </div>
   );
 }
-const SavedField = () => <Field label="Type the last four characters from your saved copy"><input name="last" required maxLength={8} autoComplete="off" spellCheck={false} className={cx(field, "max-w-32 font-mono uppercase")} /></Field>;
-const savedCheck = (form: FormData, key: string): Result | null => text(form, "last").trim().toUpperCase() === key.slice(-4) ? null : { error: "Those aren’t the last four characters. Check your saved copy." };
+export const SavedField = () => <Field label="Type the last four characters from your saved copy"><input name="last" required maxLength={8} autoComplete="off" spellCheck={false} className={cx(field, "max-w-32 font-mono uppercase")} /></Field>;
+export const savedCheck = (form: FormData, key: string): Result | null => text(form, "last").trim().toUpperCase() === key.slice(-4) ? null : { error: "Those aren’t the last four characters. Check your saved copy." };
 
 function Unlock({ me, keys, owner, boss }: { me: string; keys: SealedKeys; owner: string; boss: boolean }) {
   return (
@@ -188,7 +188,7 @@ function Waiting({ owner, publicKey }: { owner: string; publicKey: string }) {
   );
 }
 
-function Code({ publicKey, className }: { publicKey: string; className?: string }) {
+export function Code({ publicKey, className }: { publicKey: string; className?: string }) {
   const [code, setCode] = useState("");
   useEffect(() => { let on = true; void safetyCode(publicKey).then((c) => { if (on) setCode(c); }); return () => { on = false; }; }, [publicKey]);
   return <p className={cx("min-h-[1.4em] font-mono", className)}>{code}</p>;

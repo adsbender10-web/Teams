@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
-import { assignees, clientLogins, members, punches, sessions, shifts, tasks, users, vaultAccess, vaultKeys, workspaces } from "@/db/schema";
+import { assignees, clientLogins, handovers, members, punches, sessions, shifts, tasks, users, vaultAccess, vaultKeys, workspaces } from "@/db/schema";
 import { SECTION_LABEL, SECTIONS, type Section } from "@/lib/labels";
 import { createInvite, type Viewer } from "./accounts";
 import { open, ownerOnly, type Workspace } from "./access";
@@ -162,6 +162,7 @@ export async function setRemoved(viewer: Viewer, userId: string, removed: boolea
     await recordEverywhere(tx, viewer, userId, removed ? "person.removed" : "person.restored", changed[0]!.name);
     if (!removed) return;
     await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await tx.delete(handovers).where(eq(handovers.toUserId, userId));
     await tx.update(members).set({ vault: false }).where(eq(members.userId, userId));
     await tx.delete(vaultAccess).where(eq(vaultAccess.userId, userId));
     await tx.delete(shifts).where(eq(shifts.userId, userId));

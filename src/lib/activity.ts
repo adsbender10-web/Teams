@@ -34,6 +34,7 @@ export const ACTIVITY = {
   "member.removed": ["people", "took {s} off this client"],
   "access.on": ["people", "switched on {d} for {s}"],
   "access.off": ["people", "switched off {d} for {s}"],
+  "owner.changed": ["people", "made {s} the owner"],
   "person.removed": ["people", "removed {s}’s account"],
   "person.restored": ["people", "gave {s} their account back"],
 } as const satisfies Record<string, readonly [ActivitySection, string]>;

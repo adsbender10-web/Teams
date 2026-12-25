@@ -39,7 +39,18 @@ export const users = pgTable("users", {
 }, (t) => [
   uniqueIndex("users_email").on(sql`lower(${t.email})`),
   index("users_org").on(t.orgId),
+  /** Never two owners, whatever goes wrong. */
+  uniqueIndex("users_one_owner").on(t.orgId).where(sql`${t.role} = 'owner'`),
 ]);
+
+/** An offer to make someone else the owner, until it is finished or taken back. One at a time. */
+export const handovers = pgTable("handovers", {
+  orgId: uuid("org_id").primaryKey().references(() => organisations.id, { onDelete: "cascade" }),
+  toUserId: uuid("to_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Set once they accepted. */
+  readyAt: at("ready_at"),
+  createdAt: createdAt(),
+});
 
 /** Only a hash of the session token is stored, so a copied database cannot be used to sign in. */
 export const sessions = pgTable("sessions", {
@@ -289,7 +300,7 @@ export const notices = pgTable("notices", {
   /** Empty for news about the team rather than a client. */
   workspaceId: uuid("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
   /** Which switch the person needs. If it is turned off later, the notice disappears too. */
-  section: text("section", { enum: ["tasks", "documents", "details", "vault", "attendance"] }).notNull(),
+  section: text("section", { enum: ["tasks", "documents", "details", "vault", "attendance", "team"] }).notNull(),
   title: text("title").notNull(),
   detail: text("detail"),
   href: text("href").notNull(),

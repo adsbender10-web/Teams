@@ -76,6 +76,16 @@ export async function signIn(email: string, password: string): Promise<string> {
   return startSession(db, user.id);
 }
 
+/** Asks again before something that can't be undone, in case someone else is at the computer. */
+export async function checkPassword(viewer: Viewer, password: string): Promise<void> {
+  const db = await getDb();
+  const key = `check:${viewer.id}`;
+  await countTry(db, key);
+  const [user] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, viewer.id));
+  if (!(await verifyPassword(password, user?.passwordHash))) throw new UserError("That isn’t the password you sign in with.");
+  await db.delete(signInAttempts).where(eq(signInAttempts.key, key));
+}
+
 export async function signOut(token: string): Promise<void> {
   const db = await getDb();
   await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { newLinkAction, setRemovedAction } from "@/app/actions";
 import { ActionForm, Cancel, Confirm, DialogButton, Submit } from "@/components/forms";
 import { InviteMemberForm } from "@/components/people-forms";
-import { Avatar, Dot, Empty } from "@/components/ui";
+import { Avatar, button, Dot, Empty } from "@/components/ui";
 import { mailReady } from "@/server/mail";
 import { listTeam } from "@/server/people";
 import { requireOwner } from "@/server/session";
@@ -49,6 +49,10 @@ export default async function Team() {
           </li>
         ))}
       </ul>
+      <section className="mt-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-lg bg-panel p-5">
+        <div className="max-w-xl"><h2 className="text-base">You’re the owner of {viewer.orgName}</h2><p className="mt-0.5 text-soft">Only the owner can add clients and people, and decide who sees what. There is always exactly one.</p></div>
+        <Link href="/ownership" className={button()}>Hand over ownership</Link>
+      </section>
     </div>
   );
 }

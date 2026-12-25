@@ -11,6 +11,7 @@ import { clockIn, clockOut, setDay, setShift } from "@/server/attendance";
 import { commentOnDocument, deleteDocument } from "@/server/documents";
 import { emailInvite, emailReset, sendTest, setMail } from "@/server/emails";
 import { NotFoundError, UserError } from "@/server/errors";
+import { acceptOwnership, cancelHandover, finishHandover, offerOwnership } from "@/server/handover";
 import { markRead } from "@/server/notices";
 import { addMember, inviteClient, inviteMember, newLink, removeMember, setRemoved, setSwitch } from "@/server/people";
 import { addRequirement } from "@/server/requirements";
@@ -135,6 +136,11 @@ export const updateItemAction = async (workspaceId: string, itemId: string, labe
 export const deleteItemAction = async (form: FormData) => change((viewer) => deleteItem(viewer, get(form, "workspaceId"), get(form, "itemId")));
 export const openSecretAction = async (workspaceId: string, itemId: string) => change(async (viewer) => ({ sealed: await openSecret(viewer, workspaceId, itemId) }));
 export const closeVaultAction = async (form: FormData) => change((viewer) => setSwitch(viewer, get(form, "workspaceId"), get(form, "userId"), "vault", false));
+
+export const offerOwnershipAction = async (form: FormData) => change((viewer) => offerOwnership(viewer, get(form, "userId")));
+export const cancelHandoverAction = async () => change((viewer) => cancelHandover(viewer));
+export const acceptOwnershipAction = async (keys: unknown) => change((viewer) => acceptOwnership(viewer, keys));
+export const finishHandoverAction = async (password: string, shares: unknown) => change((viewer) => finishHandover(viewer, password, shares));
 
 export const clockInAction = async () => change((viewer) => clockIn(viewer));
 export const clockOutAction = async () => change((viewer) => clockOut(viewer));

@@ -37,6 +37,7 @@ It prints a link where the owner chooses a password. The owner then invites the 
 
 | | Owner | Team member | Client |
 |---|---|---|---|
+| Adding clients and people, and deciding who sees what | Yes | Never | Never |
 | Clients | All | Only those they were added to | Their own |
 | Tasks, documents, details | All | Whatever is switched on for them, per client | Documents, their requirements and the project status |
 | Tasks and who is doing them | Yes | If switched on | Never |
@@ -45,6 +46,15 @@ It prints a link where the owner chooses a password. The owner then invites the 
 | Shifts and attendance | Everyone's, and can change them | Their own, plus the message with everyone's result when a shift ends | Never |
 
 These rules are checked on the server in `src/server/`, not only hidden on the page. `tests/access.test.ts`, `tests/vault.test.ts` and `tests/attendance.test.ts` cover them.
+
+## Changing the owner
+
+There is always exactly one owner. To pass it on, the owner opens Team, then "Hand over ownership", and picks someone on the team who has already joined.
+
+1. The person accepts. If the vault is in use, they choose their own vault password and save their own recovery key.
+2. The owner calls them, compares the security code, and confirms with both their passwords. The owner's browser seals every vault's key for the new owner. The server can't do that, because it can't open the keys.
+
+Then everything changes at once. The old owner becomes a team member on every current client, without the vault. Whatever they opened in a vault is marked there until it is changed. Until the last step either of them can stop it, and nothing has changed (`src/server/handover.ts`).
 
 ## The vault
 

@@ -9,7 +9,7 @@ import { markReadAction } from "@/app/actions";
 type Item = { id: string; title: string; detail: string | null; href: string };
 const EVERY = 20_000;
 
-/** Pops up attendance news, such as a finished shift, on whatever page is open. */
+/** Pops up news about the team, such as a finished shift, on whatever page is open. */
 export function News() {
   const [items, setItems] = useState<Item[]>([]);
   const seen = useRef(new Set<string>());
