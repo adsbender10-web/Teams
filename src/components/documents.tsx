@@ -82,7 +82,7 @@ export async function Documents({ viewer, workspaceId, client, path, openId, sea
               </li>
             ))}
           </ul>
-          {open.canDelete && <div className="-ml-3"><Confirm trigger="Delete file" title="Delete this file?" message={`“${open.name}”, all its versions and its comments will be gone for good, for everyone.`} confirm="Delete file" action={deleteDocumentAction} values={{ documentId: open.id, workspaceId }} /></div>}
+          {open.canDelete && <div className="-ml-3"><Confirm trigger="Delete file" title="Delete this file?" message={`“${open.name}”, all its versions and its comments will be gone for good, for everyone. Its name stays in the activity history.`} confirm="Delete file" action={deleteDocumentAction} values={{ documentId: open.id, workspaceId }} /></div>}
           <div className="mt-4 border-t border-edge pt-4">
             <Talk items={open.talk.map((c) => ({ ...c, when: when(c.createdAt).replace("Today, ", "") }))} />
           </div>

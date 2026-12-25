@@ -2,9 +2,10 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
 import { assignees, clientLogins, members, punches, sessions, shifts, tasks, users, vaultAccess, vaultKeys, workspaces } from "@/db/schema";
-import { SECTIONS, type Section } from "@/lib/labels";
+import { SECTION_LABEL, SECTIONS, type Section } from "@/lib/labels";
 import { createInvite, type Viewer } from "./accounts";
 import { open, ownerOnly, type Workspace } from "./access";
+import { record, recordEverywhere } from "./activity";
 import { NotFoundError, UserError } from "./errors";
 import { email as emailInput, parse, personInput } from "./input";
 import { notify } from "./notices";
@@ -23,6 +24,7 @@ export async function inviteClientLogin(tx: Db | Tx, viewer: Viewer, workspace: 
   ownerOnly(viewer);
   const { user, token } = await createPerson(tx, viewer, { name: workspace.name, email, role: "client" });
   await tx.insert(clientLogins).values({ workspaceId: workspace.id, userId: user.id });
+  await record(tx, viewer, workspace.id, "client.invited", { subject: email });
   return token;
 }
 
@@ -65,9 +67,10 @@ export async function workspacePeople(viewer: Viewer, workspaceId: string) {
 export async function addMember(viewer: Viewer, workspaceId: string, userId: string): Promise<void> {
   ownerOnly(viewer);
   await open(viewer, workspaceId);
-  await teamMember(viewer, userId);
+  const { name } = await teamMember(viewer, userId);
   const db = await getDb();
-  await db.insert(members).values({ workspaceId, userId }).onConflictDoNothing();
+  const added = await db.insert(members).values({ workspaceId, userId }).onConflictDoNothing().returning();
+  if (added.length) await record(db, viewer, workspaceId, "member.added", { subject: name });
 }
 
 export async function inviteMember(viewer: Viewer, input: unknown, workspaceId?: string): Promise<string> {
@@ -77,7 +80,10 @@ export async function inviteMember(viewer: Viewer, input: unknown, workspaceId?:
   const db = await getDb();
   return db.transaction(async (tx) => {
     const { user, token } = await createPerson(tx, viewer, { ...person, role: "member" });
-    if (workspaceId) await tx.insert(members).values({ workspaceId, userId: user.id });
+    if (workspaceId) {
+      await tx.insert(members).values({ workspaceId, userId: user.id });
+      await record(tx, viewer, workspaceId, "member.added", { subject: user.name });
+    }
     return token;
   });
 }
@@ -88,9 +94,11 @@ export async function setSwitch(viewer: Viewer, workspaceId: string, userId: str
   if (!SECTIONS.includes(section)) throw new NotFoundError();
   const db = await getDb();
   await db.transaction(async (tx) => {
-    const changed = await tx.update(members).set({ [section]: on })
-      .where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId))).returning();
-    if (!changed.length) throw new NotFoundError();
+    const theirs = and(eq(members.workspaceId, workspaceId), eq(members.userId, userId));
+    const [before] = await tx.select({ on: members[section], name: users.name }).from(members).innerJoin(users, eq(users.id, members.userId)).where(theirs).for("update", { of: members });
+    if (!before) throw new NotFoundError();
+    await tx.update(members).set({ [section]: on }).where(theirs);
+    if (before.on !== on) await record(tx, viewer, workspaceId, on ? "access.on" : "access.off", { subject: before.name, detail: SECTION_LABEL[section] });
     // Switched on, they may ask to be let in. Switched off, their key goes too.
     if (section === "vault" && !on) await tx.delete(vaultAccess).where(and(eq(vaultAccess.workspaceId, workspaceId), eq(vaultAccess.userId, userId)));
   });
@@ -107,7 +115,9 @@ export async function removeMember(viewer: Viewer, workspaceId: string, userId: 
   await db.transaction(async (tx) => {
     const unfinished = tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.workspaceId, workspaceId), ne(tasks.status, "done")));
     await tx.delete(assignees).where(and(eq(assignees.userId, userId), inArray(assignees.taskId, unfinished)));
+    const [person] = await tx.select({ name: users.name }).from(members).innerJoin(users, eq(users.id, members.userId)).where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId)));
     await tx.delete(members).where(and(eq(members.workspaceId, workspaceId), eq(members.userId, userId)));
+    if (person) await record(tx, viewer, workspaceId, "member.removed", { subject: person.name });
     await tx.delete(vaultAccess).where(and(eq(vaultAccess.workspaceId, workspaceId), eq(vaultAccess.userId, userId)));
   });
 }
@@ -149,6 +159,7 @@ export async function setRemoved(viewer: Viewer, userId: string, removed: boolea
     const changed = await tx.update(users).set({ disabledAt: removed ? new Date() : null })
       .where(and(eq(users.id, userId), eq(users.orgId, viewer.orgId), ne(users.role, "owner"))).returning();
     if (!changed.length) throw new NotFoundError();
+    await recordEverywhere(tx, viewer, userId, removed ? "person.removed" : "person.restored", changed[0]!.name);
     if (!removed) return;
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     await tx.update(members).set({ vault: false }).where(eq(members.userId, userId));

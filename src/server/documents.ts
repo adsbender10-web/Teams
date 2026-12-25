@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { comments, documents, users, versions } from "@/db/schema";
 import type { Viewer } from "./accounts";
+import { record } from "./activity";
 import { open, ownerOnly } from "./access";
 import { NotFoundError, UserError } from "./errors";
 import { parse, text } from "./input";
@@ -103,17 +104,20 @@ export async function upload(viewer: Viewer, workspaceId: string, file: Incoming
     id = await db.transaction(async (tx) => {
       let documentId = file.documentId;
       let number = 1;
+      let name = fileName;
       if (documentId) {
         // Lock the document so two uploads at once get different version numbers.
-        const [locked] = await tx.select({ id: documents.id }).from(documents).where(eq(documents.id, documentId)).for("update");
+        const [locked] = await tx.select({ id: documents.id, name: documents.name }).from(documents).where(eq(documents.id, documentId)).for("update");
         if (!locked) throw new NotFoundError();
         const [last] = await tx.select({ number: versions.number }).from(versions).where(eq(versions.documentId, documentId)).orderBy(desc(versions.number)).limit(1);
         number = (last?.number ?? 0) + 1;
+        name = locked.name;
       } else {
         const [doc] = await tx.insert(documents).values({ workspaceId, name: fileName }).returning();
         documentId = doc!.id;
       }
       await tx.insert(versions).values({ documentId, number, storageKey: key, fileName, size, uploadedBy: viewer.id });
+      await record(tx, viewer, workspaceId, number > 1 ? "file.version" : "file.added", { subject: name, detail: number > 1 ? `Version ${number}` : null, itemId: documentId });
       return documentId;
     });
   } catch (error) {
@@ -143,6 +147,7 @@ export async function commentOnDocument(viewer: Viewer, documentId: string, valu
   const body = parse(text("a comment"), value);
   const db = await getDb();
   await db.insert(comments).values({ documentId, authorId: viewer.id, body });
+  await record(db, viewer, doc.workspaceId, "file.commented", { subject: doc.name, itemId: documentId });
   const name = viewer.role === "client" ? access.workspace.name : viewer.name;
   await notify(viewer, { workspaceId: doc.workspaceId, section: "documents", title: `${name} commented on ${doc.name}`, detail: body.slice(0, 200), href: `/w/${doc.workspaceId}/documents?file=${documentId}` }, "everyone");
   await tellClient(viewer, { workspaceId: doc.workspaceId, section: "documents", title: `${nameForClient(viewer)} commented on ${doc.name}`, detail: body.slice(0, 200), href: `/home/documents?file=${documentId}` });
@@ -153,6 +158,9 @@ export async function deleteDocument(viewer: Viewer, documentId: string): Promis
   const { doc } = await find(viewer, documentId);
   const db = await getDb();
   const files = await db.select({ key: versions.storageKey }).from(versions).where(and(eq(versions.documentId, doc.id)));
-  await db.delete(documents).where(eq(documents.id, doc.id));
+  await db.transaction(async (tx) => {
+    await tx.delete(documents).where(eq(documents.id, doc.id));
+    await record(tx, viewer, doc.workspaceId, "file.deleted", { subject: doc.name });
+  });
   await Promise.all(files.map((f) => removeFile(f.key)));
 }

@@ -132,7 +132,7 @@ function Panel({ task, workspaceId, today, timezone, people, closeHref }: { task
       {task.canEdit && (
         <div className="mt-3 -ml-3 flex">
           <DialogButton look="quiet" title="Edit task" trigger="Edit"><TaskForm key={task.id} workspaceId={workspaceId} people={people} task={task} /></DialogButton>
-          <Confirm trigger="Delete" title="Delete this task?" message={`“${task.title}” and its comments will be gone for good.`} confirm="Delete task" action={deleteTaskAction} values={{ taskId: task.id, workspaceId }} />
+          <Confirm trigger="Delete" title="Delete this task?" message={`“${task.title}” and its comments will be gone for good. Its name stays in the activity history.`} confirm="Delete task" action={deleteTaskAction} values={{ taskId: task.id, workspaceId }} />
         </div>
       )}
       <div className="mt-3 border-t border-edge pt-4"><Talk items={task.talk.map((c) => ({ ...c, when: moment(c.createdAt, timezone, today).replace("Today, ", "") }))} /></div>

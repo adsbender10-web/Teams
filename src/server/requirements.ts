@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { requirements, tasks, users, workspaces } from "@/db/schema";
 import { count } from "@/lib/labels";
 import type { Viewer } from "./accounts";
+import { record } from "./activity";
 import { open, ownerOnly } from "./access";
 import { NotFoundError } from "./errors";
 import { parse, text } from "./input";
@@ -37,6 +38,7 @@ export async function addRequirement(viewer: Viewer, workspaceId: string, value:
   const body = parse(text("what you need"), value);
   const db = await getDb();
   await db.insert(requirements).values({ workspaceId, body, createdBy: viewer.id });
+  await record(db, viewer, workspaceId, "request.added", { detail: body });
   await notify(viewer, { workspaceId, section: "details", title: `${viewer.role === "client" ? workspace.name : viewer.name} added a requirement`, detail: body.slice(0, 200), href: `/w/${workspaceId}/details` }, "everyone");
 }
 

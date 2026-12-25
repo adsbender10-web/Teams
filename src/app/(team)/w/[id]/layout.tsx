@@ -11,6 +11,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const { workspace: w, can } = await requireSection(viewer, (await params).id);
   const owner = viewer.role === "owner";
   const tabs = SECTIONS.filter((s) => can[s]).map((s) => ({ href: `/w/${w.id}/${s}`, label: SECTION_LABEL[s] }));
+  if (owner || tabs.length) tabs.push({ href: `/w/${w.id}/activity`, label: "Activity" });
   if (owner) tabs.push({ href: `/w/${w.id}/people`, label: "People" });
   return (
     <div style={clientColour(w.colour)} className="flex min-h-dvh flex-col xl:h-dvh">

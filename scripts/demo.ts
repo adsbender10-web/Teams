@@ -1,7 +1,8 @@
 /** Fills an empty local database with an example agency, so there is something to look at. */
-import { and, eq } from "drizzle-orm";
+import { readFile } from "node:fs/promises";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { organisations, requirements, stageChanges, tasks, users, vaultItems, vaultOpenings, versions, workspaces } from "@/db/schema";
+import { activity, organisations, requirements, stageChanges, tasks, users, vaultItems, vaultOpenings, versions, workspaces } from "@/db/schema";
 import { addDays, dayIn, fromLocal, weekOf } from "@/lib/dates";
 import type { Stage, Status } from "@/lib/labels";
 import { acceptInvite, createInvite, viewerForToken, type Viewer } from "@/server/accounts";
@@ -152,6 +153,10 @@ await secret(ralvon.login, -12, { name: "Hosting account", kind: "login" }, { us
 await secret(ralvon.login, -9, { name: "Text message service", kind: "key" }, { value: "sms_EXAMPLE_9f2K" });
 await secret(ralvon.login, -5, { name: "Payment gateway, live key", kind: "key" }, { value: "live_EXAMPLE_Zk41" });
 await secret(ralvon.login, -5, { name: "Payment gateway, test key", kind: "key" }, { value: "test_EXAMPLE_7Qm2vXc94LpR8sKd" }, [[ekansh, -2, "09:12"], [atul, -1, "11:05"]]);
+
+// Everything above happened just now. The history is filled in again from the dates given to it, the way the update did for existing websites.
+await db.delete(activity);
+await db.execute(sql.raw((await readFile("drizzle/0004_activity.sql", "utf8")).split("--> statement-breakpoint").at(-1)!));
 
 console.log(`
 The demo is ready. Start the app with "npm run dev" and sign in as any of these:

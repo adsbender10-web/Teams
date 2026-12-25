@@ -6,6 +6,7 @@ import { clientLogins, members, stageChanges, workspaces } from "@/db/schema";
 import { clock, dayIn, fromLocal, longDate, weekday } from "@/lib/dates";
 import { HEADLINE, inSentence, STAGES, STAGE_LABEL, type Section, type Stage } from "@/lib/labels";
 import type { Viewer } from "./accounts";
+import { changed, record } from "./activity";
 import { open, ownerOnly, type Workspace } from "./access";
 import { callInput, detailsInput, parse, workspaceInput } from "./input";
 import { forgetForClient, tellClient } from "./notices";
@@ -50,6 +51,7 @@ export async function createWorkspace(viewer: Viewer, input: unknown): Promise<{
     const [workspace] = await tx.insert(workspaces)
       .values({ ...data, orgId: viewer.orgId, contactEmail: clientEmail, startedOn: dayIn(viewer.timezone) }).returning();
     await tx.insert(stageChanges).values({ workspaceId: workspace!.id, stage: "planning" });
+    await record(tx, viewer, workspace!.id, "client.added");
     const inviteToken = clientEmail ? await inviteClientLogin(tx, viewer, workspace!, clientEmail) : null;
     return { id: workspace!.id, inviteToken };
   });
@@ -57,9 +59,15 @@ export async function createWorkspace(viewer: Viewer, input: unknown): Promise<{
 
 export async function updateDetails(viewer: Viewer, workspaceId: string, input: unknown): Promise<void> {
   ownerOnly(viewer);
-  await open(viewer, workspaceId);
+  const { workspace } = await open(viewer, workspaceId);
+  const data = parse(detailsInput, input);
   const db = await getDb();
-  await db.update(workspaces).set(parse(detailsInput, input)).where(eq(workspaces.id, workspaceId));
+  await db.update(workspaces).set(data).where(eq(workspaces.id, workspaceId));
+  const detail = changed(workspace, data, {
+    name: "Client name", project: "Project", about: "About", location: "Location", contactName: "Contact name", contactEmail: "Contact email",
+    contactPhone: "Contact phone", startedOn: "Start date", launchOn: "Launch date", notes: "Notes",
+  });
+  if (detail) await record(db, viewer, workspaceId, "details.edited", { detail });
 }
 
 export async function setStage(viewer: Viewer, workspaceId: string, value: unknown): Promise<void> {
@@ -71,6 +79,7 @@ export async function setStage(viewer: Viewer, workspaceId: string, value: unkno
   await db.transaction(async (tx) => {
     await tx.update(workspaces).set({ stage }).where(eq(workspaces.id, workspaceId));
     await tx.insert(stageChanges).values({ workspaceId, stage });
+    await record(tx, viewer, workspaceId, "stage.set", { detail: STAGE_LABEL[stage] });
   });
   await tellClient(viewer, { workspaceId, section: "details", topic: "stage", title: `Your ${inSentence(workspace.project)} ${HEADLINE[stage]}`, href: "/home" });
 }
@@ -82,6 +91,7 @@ export async function setWaiting(viewer: Viewer, workspaceId: string, value: unk
   const waitingFor = parse(z.string().trim().max(80, "Keep this under 80 characters."), value) || null;
   const db = await getDb();
   await db.update(workspaces).set({ waitingFor, waitingSince: waitingFor ? dayIn(viewer.timezone) : null }).where(eq(workspaces.id, workspaceId));
+  if (waitingFor !== workspace.waitingFor) await record(db, viewer, workspaceId, waitingFor ? "waiting.set" : "waiting.cleared", { subject: waitingFor ?? workspace.waitingFor });
   if (!waitingFor) await forgetForClient(workspaceId, "waiting");
   else if (waitingFor !== workspace.waitingFor) await tellClient(viewer, { workspaceId, section: "details", topic: "waiting", title: `${viewer.name} is waiting for something from you`, detail: waitingFor, href: "/home" });
 }
@@ -93,10 +103,13 @@ export async function setCall(viewer: Viewer, workspaceId: string, input: unknow
   const db = await getDb();
   const nextCallAt = nextCall ? fromLocal(nextCall, viewer.timezone) : null;
   await db.update(workspaces).set({ meetUrl, nextCallAt }).where(eq(workspaces.id, workspaceId));
+  if (meetUrl !== workspace.meetUrl) await record(db, viewer, workspaceId, "call.link");
   if (nextCallAt?.getTime() === workspace.nextCallAt?.getTime()) return;
+  const day = nextCallAt && dayIn(viewer.timezone, nextCallAt);
+  const when = nextCallAt && `${weekday(day!, "long")}, ${longDate(day!, dayIn(viewer.timezone))} at ${clock(nextCallAt, viewer.timezone)}`;
+  await record(db, viewer, workspaceId, when ? "call.set" : "call.cleared", { detail: when });
   if (!nextCallAt || nextCallAt < new Date()) return forgetForClient(workspaceId, "call");
-  const day = dayIn(viewer.timezone, nextCallAt);
-  await tellClient(viewer, { workspaceId, section: "details", topic: "call", title: `Your next call with ${viewer.name} is on ${weekday(day, "long")}, ${longDate(day, dayIn(viewer.timezone))} at ${clock(nextCallAt, viewer.timezone)}`, href: "/home" });
+  await tellClient(viewer, { workspaceId, section: "details", topic: "call", title: `Your next call with ${viewer.name} is on ${when}`, href: "/home" });
 }
 
 export async function archiveWorkspace(viewer: Viewer, workspaceId: string): Promise<void> {

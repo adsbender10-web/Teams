@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
+  bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -265,6 +265,23 @@ export const emails = pgTable("emails", {
   gaveUpAt: at("gave_up_at"),
   createdAt: createdAt(),
 }, (t) => [index("emails_waiting").on(t.nextTryAt).where(sql`${t.gaveUpAt} is null`)]);
+
+/** Who did what in a workspace. Names are copied, so an entry still reads well after the thing itself is gone. */
+export const activity = pgTable("activity", {
+  /** Counts up, so it is also the order things happened in. */
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id").notNull().references(() => users.id),
+  /** Which switch someone needs to see it. "people" is for the owner only. */
+  section: text("section", { enum: ["tasks", "documents", "details", "vault", "people"] }).notNull(),
+  /** One of the kinds in src/lib/activity.ts. */
+  kind: text("kind").notNull(),
+  subject: text("subject"),
+  detail: text("detail"),
+  /** The task or document, which may have been deleted since. */
+  itemId: uuid("item_id"),
+  at: at("at").notNull().defaultNow(),
+}, (t) => [index("activity_workspace").on(t.workspaceId, t.id)]);
 
 export const notices = pgTable("notices", {
   id: id(),

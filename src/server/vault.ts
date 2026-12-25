@@ -6,6 +6,7 @@ import { clientLogins, members, users, vaultAccess, vaultItems, vaultKeys, vault
 import type { SealedKeys } from "@/lib/vault";
 import type { Viewer } from "./accounts";
 import { open, ownerOnly } from "./access";
+import { record } from "./activity";
 import { NotFoundError, UserError } from "./errors";
 import { parse, vaultItemInput, vaultKeysInput, vaultLabelInput, vaultPasswordInput, vaultRecoveryInput, vaultSecretInput, vaultShareInput } from "./input";
 import { notify, tellClient } from "./notices";
@@ -161,6 +162,7 @@ export async function startVault(viewer: Viewer, workspaceId: string, input: unk
     const [existing] = await tx.select({ id: vaultAccess.userId }).from(vaultAccess).where(eq(vaultAccess.workspaceId, workspaceId)).limit(1);
     if (existing) throw new UserError("Someone else just opened this vault. Reload the page and try again.");
     await store(tx, viewer, workspaceId, shares);
+    await record(tx, viewer, workspaceId, "vault.started");
   });
 }
 
@@ -173,6 +175,8 @@ export async function letIn(viewer: Viewer, workspaceId: string, input: unknown)
   await db.transaction(async (tx) => {
     await mustHaveKey(tx, viewer, workspaceId);
     await store(tx, viewer, workspaceId, [share]);
+    const [person] = await tx.select({ name: users.name }).from(users).where(eq(users.id, share.userId));
+    await record(tx, viewer, workspaceId, "vault.letin", { subject: person!.name });
   });
   await notify(viewer, { workspaceId, section: "vault", title: `You can open ${workspace.name}’s vault`, href: `/w/${workspaceId}/vault` }, [share.userId]);
   const [client] = await db.select({ id: clientLogins.userId }).from(clientLogins).where(and(eq(clientLogins.workspaceId, workspaceId), eq(clientLogins.userId, share.userId)));
@@ -186,6 +190,7 @@ export async function addItem(viewer: Viewer, workspaceId: string, input: unknow
   await mustHaveKey(db, viewer, workspaceId);
   const added = await db.insert(vaultItems).values({ ...item, workspaceId, createdBy: viewer.id }).onConflictDoNothing().returning();
   if (!added.length) throw new UserError("That didn’t save. Try again.");
+  await record(db, viewer, workspaceId, "vault.added"); // Its name is sealed, so there is nothing more to write down.
   await notify(viewer, { workspaceId, section: "vault", title: `${viewer.role === "client" ? workspace.name : viewer.name} added something to the vault`, href: `/w/${workspaceId}/vault` }, "everyone");
 }
 
@@ -213,10 +218,12 @@ export async function updateItem(viewer: Viewer, workspaceId: string, itemId: st
   const db = await getDb();
   await db.update(vaultItems).set({ label: parse(vaultLabelInput, label), ...(secret === undefined ? {} : { secret: parse(vaultSecretInput, secret), changedAt: new Date() }) })
     .where(eq(vaultItems.id, item.id));
+  await record(db, viewer, workspaceId, "vault.changed");
 }
 
 export async function deleteItem(viewer: Viewer, workspaceId: string, itemId: string): Promise<void> {
   const item = await findItem(viewer, workspaceId, itemId, true);
   const db = await getDb();
   await db.update(vaultItems).set({ secret: null, deletedAt: new Date() }).where(eq(vaultItems.id, item.id));
+  await record(db, viewer, workspaceId, "vault.deleted");
 }

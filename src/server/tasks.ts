@@ -3,8 +3,9 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, or, type SQL 
 import { z } from "zod";
 import { getDb, type Db, type Tx } from "@/db";
 import { assignees, comments, members, requirements, tasks, users, workspaces } from "@/db/schema";
-import { STATUSES, type Status } from "@/lib/labels";
+import { STATUS_LABEL, STATUSES, type Status } from "@/lib/labels";
 import type { Viewer } from "./accounts";
+import { changed, record } from "./activity";
 import { open, ownerOnly } from "./access";
 import { NotFoundError, UserError } from "./errors";
 import { parse, taskInput, text } from "./input";
@@ -127,6 +128,9 @@ const assign = async (tx: Db | Tx, taskId: string, people: string[]) => {
   if (people.length) await tx.insert(assignees).values([...new Set(people)].map((userId) => ({ taskId, userId })));
 };
 
+const recordMove = (db: Db | Tx, viewer: Viewer, task: { id: string; workspaceId: string; title: string }, status: Status) =>
+  record(db, viewer, task.workspaceId, status === "done" ? "task.done" : "task.moved", { subject: task.title, detail: status === "done" ? null : STATUS_LABEL[status], itemId: task.id });
+
 const link = (workspaceId: string, taskId: string) => `/w/${workspaceId}/tasks?task=${taskId}`;
 
 export async function createTask(viewer: Viewer, workspaceId: string, input: unknown): Promise<string> {
@@ -138,6 +142,7 @@ export async function createTask(viewer: Viewer, workspaceId: string, input: unk
   const id = await db.transaction(async (tx) => {
     const [task] = await tx.insert(tasks).values({ ...data, workspaceId, createdBy: viewer.id, doneAt: data.status === "done" ? new Date() : null }).returning();
     await assign(tx, task!.id, people);
+    await record(tx, viewer, workspaceId, "task.added", { subject: data.title, itemId: task!.id });
     return task!.id;
   });
   await notify(viewer, { workspaceId, section: "tasks", title: `${viewer.name} gave you a task`, detail: data.title, href: link(workspace.id, id) }, people);
@@ -154,6 +159,10 @@ export async function updateTask(viewer: Viewer, taskId: string, input: unknown)
   await db.transaction(async (tx) => {
     await tx.update(tasks).set({ ...data, doneAt: data.status === "done" ? (task.doneAt ?? new Date()) : null }).where(eq(tasks.id, taskId));
     await assign(tx, taskId, people);
+    const same = people.length === before.length && people.every((id) => before.includes(id));
+    const detail = [changed(task, data, { title: "Name", description: "Notes", dueOn: "Due date", priority: "Priority" }), !same && "People"].filter(Boolean).join(", ");
+    if (detail) await record(tx, viewer, task.workspaceId, "task.edited", { subject: data.title, detail, itemId: taskId });
+    if (data.status !== task.status) await recordMove(tx, viewer, { ...task, title: data.title }, data.status);
   });
   await notify(viewer, { workspaceId: task.workspaceId, section: "tasks", title: `${viewer.name} gave you a task`, detail: data.title, href: link(task.workspaceId, taskId) },
     people.filter((id) => !before.includes(id)));
@@ -170,6 +179,7 @@ export async function moveTask(viewer: Viewer, taskId: string, value: unknown): 
   }
   if (status === task.status) return;
   await db.update(tasks).set({ status, doneAt: status === "done" ? new Date() : null }).where(eq(tasks.id, taskId));
+  await recordMove(db, viewer, task, status);
   if (status === "done") {
     await notify(viewer, { workspaceId: task.workspaceId, section: "tasks", title: `${viewer.name} finished a task`, detail: task.title, href: link(task.workspaceId, taskId) }, []);
   }
@@ -177,9 +187,12 @@ export async function moveTask(viewer: Viewer, taskId: string, value: unknown): 
 
 export async function deleteTask(viewer: Viewer, taskId: string): Promise<void> {
   ownerOnly(viewer);
-  await find(viewer, taskId);
+  const { task } = await find(viewer, taskId);
   const db = await getDb();
-  await db.delete(tasks).where(eq(tasks.id, taskId));
+  await db.transaction(async (tx) => {
+    await tx.delete(tasks).where(eq(tasks.id, taskId));
+    await record(tx, viewer, task.workspaceId, "task.deleted", { subject: task.title });
+  });
 }
 
 export async function commentOnTask(viewer: Viewer, taskId: string, value: unknown): Promise<void> {
@@ -187,6 +200,7 @@ export async function commentOnTask(viewer: Viewer, taskId: string, value: unkno
   const body = parse(text("a comment"), value);
   const db = await getDb();
   await db.insert(comments).values({ taskId, authorId: viewer.id, body });
+  await record(db, viewer, task.workspaceId, "task.commented", { subject: task.title, itemId: taskId });
   const on = await db.select({ id: assignees.userId }).from(assignees).where(eq(assignees.taskId, taskId));
   await notify(viewer, { workspaceId: task.workspaceId, section: "tasks", title: `${viewer.name} commented on ${task.title}`, detail: body.slice(0, 200), href: link(task.workspaceId, taskId) }, on.map((a) => a.id));
 }

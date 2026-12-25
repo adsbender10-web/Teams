@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/db";
 import { makeKeys, newRecoveryKey, newWorkspaceKey, openItem, receiveKey, sealItem, shareKey, WrongKey } from "@/lib/vault";
 import type { Viewer } from "@/server/accounts";
+import { history } from "@/server/activity";
 import { NotFoundError, UserError } from "@/server/errors";
 import { inbox } from "@/server/notices";
 import { addMember, removeMember, setRemoved, setSwitch } from "@/server/people";
@@ -180,4 +181,10 @@ describe("the vault", () => {
     }
     await expect(receiveKey(keys.ekansh.privateKey, (await vaultPage(a.owner, ws)).sealedKey!, ws)).rejects.toBeInstanceOf(WrongKey);
   });
+});
+
+it("the activity history says the vault changed, and never what is in it", async () => {
+  const { items } = await history(a.owner, ws, { section: "vault" });
+  expect(items.map((i) => i.kind)).toEqual(expect.arrayContaining(["vault.started", "vault.added", "vault.changed", "vault.deleted"]));
+  expect(items.every((i) => i.subject === null && i.detail === null && i.href === null)).toBe(true);
 });

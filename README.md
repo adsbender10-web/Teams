@@ -41,6 +41,7 @@ It prints a link where the owner chooses a password. The owner then invites the 
 | Tasks, documents, details | All | Whatever is switched on for them, per client | Documents, their requirements and the project status |
 | Tasks and who is doing them | Yes | If switched on | Never |
 | Vault | All | If switched on, and the owner has let them in | What they saved themselves |
+| Activity history | All of it | The sections switched on for them, and never who was given access | Never |
 | Shifts and attendance | Everyone's, and can change them | Their own, plus the message with everyone's result when a shift ends | Never |
 
 These rules are checked on the server in `src/server/`, not only hidden on the page. `tests/access.test.ts`, `tests/vault.test.ts` and `tests/attendance.test.ts` cover them.
@@ -78,6 +79,12 @@ The server checks for finished shifts every 15 seconds (`src/server/clockwork.ts
 The search box in the menu finds clients, tasks, files (by the name of any version) and what clients asked for. Every word has to match, in any order, and a client's name narrows it down: "ralvon login". People only find what they can already open, so turning a switch off also takes it out of their search (`src/server/search.ts`). Clients have the search on their Documents page instead. Vault items are never searched, because the server can't read them.
 
 Tasks can be filtered by client, person, status, priority and due date. The filters are part of the page's address, so a filtered page can be bookmarked.
+
+## Activity history
+
+Each client has an Activity tab that lists who did what and when: tasks, files, status and details, vault changes, and who was given access. It can be filtered by kind and person.
+
+It keeps names of things, so a deleted task or file still shows by name. It never keeps the text of a comment or note, or anything about what is inside the vault. Openings of secrets have their own log on the Vault page. When a section is switched off for someone, its past disappears for them too (`src/server/activity.ts`).
 
 ## Email
 
@@ -141,7 +148,7 @@ The test app only works while the cable is connected.
 
 ## Not built yet
 
-- Activity history and storage limits.
+- Storage limits.
 
 ## Put it online
 
