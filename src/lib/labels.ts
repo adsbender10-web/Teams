@@ -30,16 +30,22 @@ export const COLOURS = [
   { value: "#3E5C76", name: "Slate" }, { value: "#B0307A", name: "Pink" },
 ] as const;
 
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MB = 1024 * 1024;
+export const MAX_FILE_BYTES = 25 * MB;
 /** Bigger files are sent in parts of this size: Vercel refuses requests over 4.5 MB. */
-export const PART_BYTES = 4 * 1024 * 1024;
+export const PART_BYTES = 4 * MB;
 export const MAX_PARTS = Math.ceil(MAX_FILE_BYTES / PART_BYTES);
+
+/** What the owner can choose for one client. */
+export const LIMITS_MB = [100, 250, 500, 750, 1024, 2048, 5120, 10240] as const;
+/** From here on it says "almost full". */
+export const NEARLY_FULL = 0.9;
 
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} bytes`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  const mb = bytes / (1024 * 1024);
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+  if (bytes < MB) return `${Math.round(bytes / 1024)} KB`;
+  const [n, unit] = bytes < 1024 * MB ? [bytes / MB, "MB"] : [bytes / MB / 1024, "GB"];
+  return `${n < 10 ? n.toFixed(1).replace(".0", "") : Math.round(n)} ${unit}`;
 }
 
 export function initials(name: string): string {

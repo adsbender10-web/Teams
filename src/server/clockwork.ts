@@ -1,6 +1,7 @@
 import "server-only";
 import { closeShifts } from "./attendance";
 import { queueNews, sendQueued } from "./emails";
+import { clearUnfinished } from "./room";
 
 const EVERY = 15_000;
 type Job = { what: string; run: () => Promise<unknown>; busy?: boolean; last?: string };
@@ -8,6 +9,7 @@ type Job = { what: string; run: () => Promise<unknown>; busy?: boolean; last?: s
 const jobs: Job[] = [
   { what: "check for finished shifts", run: () => closeShifts() },
   { what: "send emails", run: async () => { await queueNews(); await sendQueued(); } },
+  { what: "clear unfinished uploads", run: () => clearUnfinished() },
 ];
 const store = globalThis as typeof globalThis & { __clockwork?: NodeJS.Timeout; __ticked?: number };
 

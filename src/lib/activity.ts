@@ -24,6 +24,7 @@ export const ACTIVITY = {
   "file.version": ["documents", "added a new version of {s}"],
   "file.commented": ["documents", "commented on {s}"],
   "file.deleted": ["documents", "deleted the file {s}"],
+  "storage.set": ["documents", "changed the storage limit to {d}"],
   "vault.started": ["vault", "set up the vault"],
   "vault.added": ["vault", "added something to the vault"],
   "vault.changed": ["vault", "changed something in the vault"],

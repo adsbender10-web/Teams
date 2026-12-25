@@ -29,7 +29,7 @@ export function UploadButton({ workspaceId, documentId, look = "primary", childr
   async function sendOne(file: File): Promise<string | null> {
     if (file.size > MAX_FILE_BYTES) return "files can be up to 25 MB.";
     const parts = Math.max(1, Math.ceil(file.size / PART_BYTES));
-    const query = new URLSearchParams({ workspace: workspaceId, ...(documentId ? { document: documentId } : {}), parts: String(parts) });
+    const query = new URLSearchParams({ workspace: workspaceId, ...(documentId ? { document: documentId } : {}), parts: String(parts), size: String(file.size) });
     try {
       for (let part = 0; part < parts; part++) {
         query.set("part", String(part));

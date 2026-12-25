@@ -63,7 +63,8 @@ const blob: Store = {
   },
   async remove(names) { await (await import("@vercel/blob")).del(names); },
 };
-const store = () => process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN ? blob : disk;
+export const inBlobStore = () => Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
+const store = () => inBlobStore() ? blob : disk;
 
 export const checkStorage = () => store().check();
 export const tooLarge = () => new UserError("Files can be up to 25 MB. Make this one smaller, then try again.");
@@ -79,8 +80,8 @@ function namesOf(key: string): string[] {
 /** The first part gets a new key, and the others bring it back. Only the person uploading ever learns it. */
 export type Part = { index: number; count: number; key?: string };
 
-/** Stops as soon as the limit is passed, whatever size the browser claimed. */
-export async function saveFile(body: ReadableStream<Uint8Array>, part: Part = { index: 0, count: 1 }): Promise<string> {
+/** Reads one part, and stops as soon as the limit is passed, whatever size the browser claimed. Nothing is stored yet. */
+export async function receive(body: ReadableStream<Uint8Array>, part: Part = { index: 0, count: 1 }) {
   const { index, count } = part;
   if (!Number.isInteger(count) || count < 1 || count > MAX_PARTS || !Number.isInteger(index) || index < 0 || index >= count) throw new NotFoundError();
   const key = index === 0 ? `${randomUUID()}${count > 1 ? `.${count}` : ""}` : part.key ?? "";
@@ -92,8 +93,7 @@ export async function saveFile(body: ReadableStream<Uint8Array>, part: Part = { 
     if (size > MAX_FILE_BYTES) throw tooLarge();
     chunks.push(chunk);
   }
-  await store().save(namesOf(key)[index]!, Buffer.concat(chunks));
-  return key;
+  return { key, index, bytes: size, save: () => store().save(namesOf(key)[index]!, Buffer.concat(chunks)) };
 }
 
 /** The whole file's size, or null if a part never arrived. */

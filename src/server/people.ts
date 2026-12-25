@@ -171,8 +171,8 @@ export async function setRemoved(viewer: Viewer, userId: string, removed: boolea
 }
 
 /** The name clients see for the person running their project. */
-export async function ownerName(viewer: Viewer): Promise<string> {
-  const db = await getDb();
+export async function ownerName(viewer: Viewer, tx?: Pick<Db, "select">): Promise<string> {
+  const db = tx ?? await getDb();
   const [owner] = await db.select({ name: users.name }).from(users).where(and(eq(users.orgId, viewer.orgId), eq(users.role, "owner")));
   return owner?.name ?? viewer.orgName;
 }

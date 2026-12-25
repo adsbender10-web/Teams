@@ -132,6 +132,14 @@ What gets sent:
 
 Everyone chooses what they get, on their settings page. A failed email is tried six times over about nine hours. Vault contents are never in an email, but titles and the start of comments are, so keep secrets in the vault. The rules are in `src/server/emails.ts`, covered by `tests/emails.test.ts`.
 
+## File storage
+
+Each client's files can take up to 250 MB, counting every version and uploads still on their way. The owner changes that on the client's Documents page. When it's full, nothing is deleted, but nobody can add files there. The owner gets a message once a client passes 90%.
+
+There is also a limit for all files together, because Vercel's free plan keeps 1 GB and **shuts away every file for 30 days** when that is passed. So with Vercel's Blob storage, uploads stop at 900 MB. After moving to a paid plan, raise it with `FILES_LIMIT_MB`, for example `20480` for 20 GB. `0` means no limit. On a server with its own disk there is no such limit until you set one.
+
+Space is set aside before a file is stored, so files arriving together can't both take the last of it. Uploads nobody finished are cleared after an hour (`src/server/room.ts`, covered by `tests/storage.test.ts`). Vault items are small and kept in the database, so they don't count.
+
 ## On phones
 
 **Android.** The app in `android/` opens the hosted website full screen, and handles choosing files, saving downloads, opening Google Meet and having no internet. Changes to the website reach phones by themselves; a new APK is only needed when `android/` or the address changes. It needs Android 10 or newer.
@@ -155,10 +163,6 @@ adb install -r android/7DOT-Teams-test.apk
 The test app only works while the cable is connected.
 
 **iPhone.** Open the hosted website in Safari, then Share, then Add to Home Screen.
-
-## Not built yet
-
-- Storage limits.
 
 ## Put it online
 

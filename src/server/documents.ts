@@ -10,7 +10,8 @@ import { NotFoundError, UserError } from "./errors";
 import { parse, text } from "./input";
 import { MAX_FILE_BYTES } from "@/lib/labels";
 import { notify, tellClient } from "./notices";
-import { type Part, removeFile, saveFile, sizeOf, tooLarge } from "./storage";
+import { discard, finished, reserve, warnIfNearlyFull } from "./room";
+import { type Part, receive, removeFile, sizeOf, tooLarge } from "./storage";
 
 /** Clients see the agency's name instead of which team member did something. */
 const shownAs = (viewer: Viewer, person: { id: string; name: string; role: string }) =>
@@ -75,7 +76,8 @@ function cleanName(raw: string): string {
   return name;
 }
 
-type Incoming = { name: string; body: ReadableStream<Uint8Array>; documentId?: string; part?: Part };
+/** `whole` is the size of the complete file, as the browser says. */
+type Incoming = { name: string; body: ReadableStream<Uint8Array>; documentId?: string; part?: Part; whole?: number };
 
 async function mayAdd(viewer: Viewer, workspaceId: string, documentId?: string) {
   const { workspace } = await open(viewer, workspaceId, "documents");
@@ -83,25 +85,41 @@ async function mayAdd(viewer: Viewer, workspaceId: string, documentId?: string) 
   return workspace;
 }
 
+/** Stores a file, or a part of one, once there is room for it. */
+async function store(viewer: Viewer, workspaceId: string, file: Incoming): Promise<string> {
+  const { key, index, bytes, save } = await receive(file.body, file.part);
+  await reserve(viewer, { workspaceId, key, index, bytes, whole: file.whole });
+  try {
+    await save();
+  } catch (error) {
+    await discard(key);
+    throw error;
+  }
+  return key;
+}
+
 /** Keeps every part of a big file but the last, which goes to `upload`. */
 export async function uploadPart(viewer: Viewer, workspaceId: string, file: Incoming & { part: Part }): Promise<string> {
   await mayAdd(viewer, workspaceId, file.documentId);
-  return saveFile(file.body, file.part);
+  return store(viewer, workspaceId, file);
 }
 
 /** Adds a new document, or a new version when `documentId` is given. Older versions are kept. */
 export async function upload(viewer: Viewer, workspaceId: string, file: Incoming): Promise<string> {
   const workspace = await mayAdd(viewer, workspaceId, file.documentId);
   const fileName = cleanName(file.name);
-  const key = await saveFile(file.body, file.part);
+  const key = await store(viewer, workspaceId, file);
   let id: string;
+  let size: number | null;
   try {
-    const size = await sizeOf(key);
+    size = await sizeOf(key);
     if (size === null) throw new UserError("Part of that file didn’t arrive. Try again.");
     if (size > MAX_FILE_BYTES) throw tooLarge();
     if (!size) throw new UserError("That file is empty.");
     const db = await getDb();
+    const bytes = size;
     id = await db.transaction(async (tx) => {
+      await finished(tx, key);
       let documentId = file.documentId;
       let number = 1;
       let name = fileName;
@@ -116,12 +134,12 @@ export async function upload(viewer: Viewer, workspaceId: string, file: Incoming
         const [doc] = await tx.insert(documents).values({ workspaceId, name: fileName }).returning();
         documentId = doc!.id;
       }
-      await tx.insert(versions).values({ documentId, number, storageKey: key, fileName, size, uploadedBy: viewer.id });
+      await tx.insert(versions).values({ documentId, number, storageKey: key, fileName, size: bytes, uploadedBy: viewer.id });
       await record(tx, viewer, workspaceId, number > 1 ? "file.version" : "file.added", { subject: name, detail: number > 1 ? `Version ${number}` : null, itemId: documentId });
       return documentId;
     });
   } catch (error) {
-    await removeFile(key);
+    await discard(key);
     throw error;
   }
   const name = viewer.role === "client" ? workspace.name : viewer.name;
@@ -130,6 +148,7 @@ export async function upload(viewer: Viewer, workspaceId: string, file: Incoming
     detail: fileName, href: `/w/${workspaceId}/documents?file=${id}`,
   }, "everyone");
   await tellClient(viewer, { workspaceId, section: "documents", title: `${nameForClient(viewer)} ${file.documentId ? "added a new version" : "shared a file"}`, detail: fileName, href: `/home/documents?file=${id}` });
+  await warnIfNearlyFull(viewer, workspace, size);
   return id;
 }
 

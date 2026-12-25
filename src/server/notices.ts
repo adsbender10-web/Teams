@@ -5,7 +5,7 @@ import { clientLogins, members, notices, users, workspaces } from "@/db/schema";
 import type { Section } from "@/lib/labels";
 import type { Viewer } from "./accounts";
 
-type Notice = { workspaceId: string; section: Section; title: string; detail?: string; href: string };
+type Notice = { workspaceId: string; section: Section; title: string; detail?: string; href: string; topic?: string };
 
 /** Tells the owner, plus the given team members who can open that section. Never the person who did it. */
 export async function notify(actor: Viewer, notice: Notice, alsoTell: "everyone" | string[]): Promise<void> {

@@ -94,6 +94,8 @@ export const workspaces = pgTable("workspaces", {
   notes: text("notes"),
   meetUrl: text("meet_url"),
   nextCallAt: at("next_call_at"),
+  /** How much this client's files may take, all versions together. */
+  storageLimitMb: integer("storage_limit_mb").notNull().default(250),
   archivedAt: at("archived_at"),
   createdAt: createdAt(),
 }, (t) => [index("workspaces_org").on(t.orgId)]);
@@ -166,6 +168,15 @@ export const versions = pgTable("versions", {
   uploadedBy: uuid("uploaded_by").notNull().references(() => users.id),
   createdAt: createdAt(),
 }, (t) => [unique("versions_number").on(t.documentId, t.number)]);
+
+/** Files still arriving, and the room they take. Gone once the file is a version, or after an hour. */
+export const uploads = pgTable("uploads", {
+  key: text("key").primaryKey(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  size: integer("size").notNull(),
+  createdAt: createdAt(),
+});
 
 export const comments = pgTable("comments", {
   id: id(),

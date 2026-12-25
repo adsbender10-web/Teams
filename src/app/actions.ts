@@ -15,6 +15,7 @@ import { acceptOwnership, cancelHandover, finishHandover, offerOwnership } from 
 import { markRead } from "@/server/notices";
 import { addMember, inviteClient, inviteMember, newLink, removeMember, setRemoved, setSwitch } from "@/server/people";
 import { addRequirement } from "@/server/requirements";
+import { setStorageLimit } from "@/server/room";
 import { clearSessionCookie, currentViewer, sessionToken, setSessionCookie } from "@/server/session";
 import { commentOnTask, createTask, deleteTask, moveTask, updateTask } from "@/server/tasks";
 import { addItem, deleteItem, letIn, openSecret, saveRecovery, saveVaultPassword, setUpVault, startAgain, startVault, updateItem } from "@/server/vault";
@@ -113,6 +114,8 @@ export const deleteDocumentAction = async (form: FormData) => change(async (view
   await deleteDocument(viewer, get(form, "documentId"));
   return { goTo: `/w/${get(form, "workspaceId")}/documents` };
 });
+
+export const setStorageLimitAction = async (form: FormData) => change((viewer) => setStorageLimit(viewer, get(form, "workspaceId"), get(form, "limit")));
 
 export const addRequirementAction = async (form: FormData) => change((viewer) => addRequirement(viewer, get(form, "workspaceId"), get(form, "body")));
 

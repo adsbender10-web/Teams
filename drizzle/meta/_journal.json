@@ -43,6 +43,13 @@
       "when": 1798231225849,
       "tag": "0005_handover",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798232183409,
+      "tag": "0006_storage",
+      "breakpoints": true
     }
   ]
 }

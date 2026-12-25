@@ -25,7 +25,7 @@ export async function POST(request: Request): Promise<Response> {
     const count = Number(query.get("parts") ?? 1);
     const part = { index: Number(query.get("part") ?? 0), count, key: query.get("key") ?? undefined };
     const workspace = query.get("workspace") ?? "";
-    const file = { name, body: request.body, documentId: query.get("document") ?? undefined, part };
+    const file = { name, body: request.body, documentId: query.get("document") ?? undefined, part, whole: Number(query.get("size")) || 0 };
     if (part.index < count - 1) return Response.json({ key: await uploadPart(viewer, workspace, file) });
     const id = await upload(viewer, workspace, file);
     revalidatePath("/", "layout");
