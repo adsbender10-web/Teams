@@ -18,7 +18,8 @@ async function connect(): Promise<Db> {
     const [{ drizzle }, { poolFor }, { migrate }] = await Promise.all([
       import("drizzle-orm/node-postgres"), import("./pool"), import("drizzle-orm/node-postgres/migrator"),
     ]);
-    const pool = poolFor(url, process.env.VERCEL ? 5 : 10);
+    // After each answer Vercel stays awake, and counts the time, until unused connections are closed.
+    const pool = process.env.VERCEL ? poolFor(url, 5, 1_000) : poolFor(url, 10);
     const db = drizzle(pool, { schema });
     // Vercel suspends the app between visits, so connections are closed first. Its database was updated before the build (scripts/migrate.ts).
     if (process.env.VERCEL) (await import("@vercel/functions")).attachDatabasePool(pool);
