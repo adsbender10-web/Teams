@@ -166,6 +166,19 @@ export async function emailReset(email: string, urlFor: (token: string) => strin
   }
 }
 
+/** Tells someone their password was changed, in case it wasn't them. */
+export async function emailPasswordChanged(to: string): Promise<void> {
+  if (!mailReady() || !canReach(to)) return;
+  const subject = "Your 7DOT Teams password was changed";
+  const intro = "If it was you, there’s nothing to do. If it wasn’t, choose a new one now. That signs everyone else out.";
+  try {
+    await deliver({ id: randomUUID(), to, subject, text: `${subject}\n\n${intro}\n\n${link("/forgot")}\n`, html: layout(`${heading("Your password was changed")}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(link("/forgot"), "It wasn’t me")}`, "This is always sent when a password changes.") });
+  } catch (error) {
+    if (!(error instanceof MailError)) throw error;
+    console.error("The news about a changed password wasn’t emailed:", error.message);
+  }
+}
+
 export async function mailSettings(viewer: Viewer) {
   const db = await getDb();
   const [me] = await db.select({ work: users.mailWork, attendance: users.mailAttendance }).from(users).where(eq(users.id, viewer.id));

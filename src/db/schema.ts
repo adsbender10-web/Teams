@@ -57,6 +57,8 @@ export const handovers = pgTable("handovers", {
 export const sessions = pgTable("sessions", {
   tokenHash: text("token_hash").primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Such as "Chrome on Windows", so people recognise their own devices. */
+  device: text("device"),
   expiresAt: at("expires_at").notNull(),
   createdAt: createdAt(),
 }, (t) => [index("sessions_user").on(t.userId)]);
@@ -327,6 +329,27 @@ export const notices = pgTable("notices", {
   emailedAt: at("emailed_at"),
   createdAt: createdAt(),
 }, (t) => [index("notices_user").on(t.userId, t.createdAt), index("notices_to_email").on(t.createdAt).where(sql`${t.emailedAt} is null and ${t.readAt} is null`)]);
+
+/** One copy of the database a day. The copy itself is kept with the files, so losing one doesn't lose the other. */
+export const backups = pgTable("backups", {
+  day: date("day").primaryKey(),
+  startedAt: at("started_at").notNull(),
+  /** Empty while it's being made, or if that failed. */
+  finishedAt: at("finished_at"),
+  size: integer("size").notNull().default(0),
+});
+
+/** What went wrong lately, counted per kind. The host forgets its own log within the hour. */
+export const problems = pgTable("problems", {
+  /** A hash of the place and the message, so the same problem is one row. */
+  id: text("id").primaryKey(),
+  /** The kind of page, such as "/w/[id]/tasks", never the real address. */
+  place: text("place").notNull(),
+  what: text("what").notNull(),
+  count: integer("count").notNull().default(1),
+  firstAt: at("first_at").notNull().defaultNow(),
+  lastAt: at("last_at").notNull().defaultNow(),
+});
 
 /** What goes on the agency's quotations and invoices. Empty parts are asked for before the first one is sent. */
 export const billingSettings = pgTable("billing_settings", {

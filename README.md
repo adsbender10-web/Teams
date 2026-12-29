@@ -48,6 +48,16 @@ It prints a link where the owner chooses a password. The owner then invites the 
 
 These rules are checked on the server in `src/server/`, not only hidden on the page. `tests/access.test.ts`, `tests/vault.test.ts`, `tests/attendance.test.ts` and `tests/billing.test.ts` cover them.
 
+## Accounts
+
+Everyone has a Settings page, under their name in the menu. There they change their name and password, and see where they're signed in. Changing a password signs out every other device and is always confirmed by email.
+
+The owner corrects anyone's name or email with "Edit" on the Team page, or "Change email" on a client's People page. A new email ends the links sent to the old one. Only the owner can change their own email, with their password.
+
+Closing a client deletes nothing. The owner brings them back from Settings, with everything as it was.
+
+Sign-in stops after 8 wrong tries for one email, or 40 from one internet connection, for 15 minutes (`src/server/accounts.ts`).
+
 ## Changing the owner
 
 There is always exactly one owner. To pass it on, the owner opens Team, then "Hand over ownership", and picks someone on the team who has already joined.
@@ -165,6 +175,27 @@ There is also a limit for all files together, because Vercel's free plan keeps 1
 
 Space is set aside before a file is stored, so files arriving together can't both take the last of it. Uploads nobody finished are cleared after an hour (`src/server/room.ts`, covered by `tests/storage.test.ts`). Vault items are small and kept in the database, so they don't count.
 
+## Backups
+
+Once a day the whole database is copied and compressed, and kept for 14 days where the files are kept: Vercel's Blob storage, or `FILES_DIR`. Supabase's free plan makes no backups of its own. The owner sees the last one under Settings, "How the app is doing", and it turns red when there hasn't been one for two days.
+
+Vault items stay sealed in it. It does hold names, emails and password hashes, so treat a copy like the database itself. **Uploaded files aren't in it.** Neither are sign-ins and invite links, so everyone signs in again after a restore.
+
+To restore, make a new empty Postgres database and get the latest `backup-<day>.json.gz` from the Blob store in Vercel's dashboard. Then, with the version of the app it was made with or a newer one:
+
+```
+npm install
+npm run restore -- backup-2027-01-31.json.gz
+```
+
+Set `DATABASE_URL` to the new database first; without it, the backup goes into the local one in `.data/`, which is a good way to try it. It refuses a database that already has an agency in it. Then point the website at the new database and deploy (`src/server/backup.ts`).
+
+## When something goes wrong
+
+Errors are counted per kind and kept for 30 days, under Settings, "How the app is doing". They say which kind of page failed and why, without addresses or anything people typed (`src/server/problems.ts`). Vercel's free plan keeps its own log for only an hour.
+
+`/api/health` answers 200 when the website can reach its database, and 503 when it can't. A free uptime service can watch it.
+
 ## On phones
 
 **Android.** The app in `android/` opens the hosted website full screen, and handles choosing files, saving downloads, opening Google Meet and having no internet. Changes to the website reach phones by themselves; a new APK is only needed when `android/` or the address changes. It needs Android 10 or newer.
@@ -202,7 +233,7 @@ The test app only works while the cable is connected.
 
 `.vercelignore` keeps private data, `.env` files and the Android signing key from being uploaded.
 
-**Timed work.** Vercel runs nothing between visits. Shifts are closed and emails sent whenever someone has the app open, and once a day at about 8:30 pm India time. On the Pro plan, change the schedule in `vercel.json` to `* * * * *` so it happens every minute. Hours are always recorded up to the real end of the shift, however late it's closed.
+**Timed work.** Vercel runs nothing between visits, and its free plan has a schedule of once a day. So with Supabase, each deploy sets the database to call `/api/tick` every minute (`src/db/every-minute.ts`), which closes shifts and sends emails on time. The build log says "Supabase calls the website every minute." With another database it happens whenever someone has the app open, and once a day at about 8:30 pm India time; on the Pro plan, change the schedule in `vercel.json` to `* * * * *` instead. Hours are always recorded up to the real end of the shift, however late it's closed.
 
 ### On a server with a disk
 
@@ -229,3 +260,5 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+GitHub runs these for every push to `main` and every pull request, and the tests once more against a real Postgres (`.github/workflows/checks.yml`). A push to `main` also deploys, whether or not the checks pass, so for anything risky open a pull request first.

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
-import { assignees, clientLogins, handovers, members, punches, sessions, shifts, tasks, users, vaultAccess, vaultKeys, workspaces } from "@/db/schema";
+import { assignees, clientLogins, handovers, invites, members, punches, sessions, shifts, tasks, users, vaultAccess, vaultKeys, workspaces } from "@/db/schema";
 import { SECTION_LABEL, SECTIONS, type Section } from "@/lib/labels";
 import { createInvite, type Viewer } from "./accounts";
 import { open, ownerOnly, type Workspace } from "./access";
@@ -13,9 +13,13 @@ import { notify } from "./notices";
 const status = (u: { passwordHash: string | null; disabledAt: Date | null }) =>
   u.disabledAt ? "removed" as const : u.passwordHash ? "active" as const : "invited" as const;
 
+export async function refuseIfTaken(tx: Db | Tx, email: string, except?: string): Promise<void> {
+  const [taken] = await tx.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, email));
+  if (taken && taken.id !== except) throw new UserError("Someone already uses that email here.");
+}
+
 async function createPerson(tx: Db | Tx, viewer: Viewer, person: { name: string; email: string; role: "member" | "client"; jobTitle?: string | null }) {
-  const [taken] = await tx.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, person.email));
-  if (taken) throw new UserError("Someone already uses that email here.");
+  await refuseIfTaken(tx, person.email);
   const [user] = await tx.insert(users).values({ ...person, orgId: viewer.orgId }).returning();
   return { user: user!, token: await createInvite(tx, user!.id) };
 }
@@ -149,6 +153,28 @@ export async function newLink(viewer: Viewer, userId: string): Promise<string> {
   const [user] = await db.select().from(users).where(and(eq(users.id, userId), eq(users.orgId, viewer.orgId), ne(users.role, "owner"), isNull(users.disabledAt)));
   if (!user) throw new NotFoundError();
   return createInvite(db, userId);
+}
+
+/**
+ * Corrects someone's name, email or role. A client's name is changed on their Details page, so here only the email counts.
+ * A new email ends every link sent to the old one. If they hadn't joined yet, this returns the token for a new link.
+ */
+export async function editPerson(viewer: Viewer, userId: string, input: unknown): Promise<string | null> {
+  ownerOnly(viewer);
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(and(eq(users.id, userId), eq(users.orgId, viewer.orgId), ne(users.role, "owner"), isNull(users.disabledAt))).for("update");
+    if (!user) throw new NotFoundError();
+    const data = parse(personInput, user.role === "client" ? { name: user.name, email: (input as { email?: unknown }).email } : input);
+    const newEmail = data.email !== user.email.toLowerCase();
+    if (!newEmail && data.name === user.name && data.jobTitle === user.jobTitle) return null;
+    if (newEmail) await refuseIfTaken(tx, data.email, user.id);
+    await tx.update(users).set(data).where(eq(users.id, user.id));
+    await recordEverywhere(tx, viewer, user.id, "person.edited", data.name);
+    if (!newEmail) return null;
+    await tx.delete(invites).where(eq(invites.userId, user.id));
+    return user.passwordHash ? null : createInvite(tx, user.id);
+  });
 }
 
 /** Removing someone signs them out everywhere at once. Their past work stays, but they need a new shift and vault access if they return. */

@@ -1,7 +1,9 @@
 import "server-only";
 import { closeShifts } from "./attendance";
+import { makeBackup } from "./backup";
 import { remindAboutPayments } from "./billing";
 import { queueNews, sendQueued } from "./emails";
+import { noteProblem } from "./problems";
 import { clearUnfinished } from "./room";
 
 const EVERY = 15_000;
@@ -12,6 +14,7 @@ const jobs: Job[] = [
   { what: "remind clients about payments", run: () => remindAboutPayments() },
   { what: "send emails", run: async () => { await queueNews(); await sendQueued(); } },
   { what: "clear unfinished uploads", run: () => clearUnfinished() },
+  { what: "back up the database", run: () => makeBackup() },
 ];
 const store = globalThis as typeof globalThis & { __clockwork?: NodeJS.Timeout; __ticked?: number };
 
@@ -25,7 +28,10 @@ export async function tick(): Promise<void> {
       job.last = "";
     } catch (error) {
       // It tries again in a moment, so say each problem once instead of filling the log.
-      if (String(error) !== job.last) console.error(`Couldn’t ${job.what}:`, error);
+      if (String(error) !== job.last) {
+        console.error(`Couldn’t ${job.what}:`, error);
+        await noteProblem(`Couldn’t ${job.what}`, error);
+      }
       job.last = String(error);
     }
     job.busy = false;

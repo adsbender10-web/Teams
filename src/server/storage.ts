@@ -43,7 +43,8 @@ const disk: Store = {
 
 /** Vercel has no lasting disk, so files go to its private Blob storage, which only this server can open. */
 const blob: Store = {
-  async check() { await (await import("@vercel/blob")).list({ limit: 1 }); },
+  // Asking the store itself uses up a monthly allowance, and anyone can open /api/health. Having the key is what can go wrong.
+  async check() { if (!inBlobStore()) throw new Error("No Blob store is connected."); },
   async save(name, bytes) {
     await (await import("@vercel/blob")).put(name, Buffer.from(bytes), { access: "private", contentType: "application/octet-stream" });
   },
@@ -113,3 +114,11 @@ export async function readFile(key: string): Promise<ReadableStream<Uint8Array>>
   })(), { objectMode: false })) as ReadableStream<Uint8Array>;
 }
 export const removeFile = (key: string) => store().remove(namesOf(key));
+
+/** Copies of the database, kept next to the files. Named by day, so they can be found when the database itself is gone. */
+const backupName = (day: string) => `backup-${day}.json.gz`;
+export async function saveBackup(day: string, bytes: Uint8Array): Promise<void> {
+  await store().remove([backupName(day)]); // Left by a try that broke off.
+  await store().save(backupName(day), bytes);
+}
+export const removeBackups = (days: string[]) => store().remove(days.map(backupName));

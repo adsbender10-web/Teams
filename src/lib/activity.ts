@@ -6,6 +6,8 @@ export type ActivitySection = Section | "people" | "billing";
 /** How each kind of entry reads after the person's name. {s} is the thing, and {d} the extra part. A {d} that isn't in the words goes on its own line. */
 export const ACTIVITY = {
   "client.added": ["details", "added this client"],
+  "client.closed": ["details", "closed this client"],
+  "client.reopened": ["details", "brought this client back"],
   "stage.set": ["details", "changed the status to {d}"],
   "details.edited": ["details", "edited the details"],
   "waiting.set": ["details", "asked the client for {s}"],
@@ -46,6 +48,7 @@ export const ACTIVITY = {
   "invoice.cancelled": ["billing", "cancelled the invoice {s}"],
   "payment.added": ["billing", "noted a payment of {d} for {s}"],
   "payment.removed": ["billing", "removed a payment of {d} from {s}"],
+  "person.edited": ["people", "changed {s}’s account"],
   "person.removed": ["people", "removed {s}’s account"],
   "person.restored": ["people", "gave {s} their account back"],
 } as const satisfies Record<string, readonly [ActivitySection, string]>;

@@ -13,6 +13,9 @@ const TRY_WINDOW = 15 * 60_000;
 const HOUR = 60 * 60_000;
 /** Enough for a lost email, too few to flood someone’s mailbox. */
 const RESETS_AN_HOUR = 3;
+/** From one internet connection, whoever it is for. An office shares one, so this is roomier. */
+const TRIES_FROM_ONE_PLACE = 40;
+const RESETS_FROM_ONE_PLACE = 20;
 export const MIN_PASSWORD = 12;
 
 /** The signed-in person. Passed to every function that reads or changes data. */
@@ -36,9 +39,12 @@ export async function viewerForToken(token: string | undefined): Promise<Viewer 
   return row ?? null;
 }
 
-async function startSession(db: Db | Tx, userId: string): Promise<string> {
+/** Where a request comes from: the internet address, only used to slow down guessing, and the kind of device. */
+export type Visitor = { ip?: string; device?: string };
+
+async function startSession(db: Db | Tx, userId: string, device?: string): Promise<string> {
   const token = newToken();
-  await db.insert(sessions).values({ tokenHash: hashToken(token), userId, expiresAt: new Date(Date.now() + SESSION_DAYS * DAY) });
+  await db.insert(sessions).values({ tokenHash: hashToken(token), userId, device, expiresAt: new Date(Date.now() + SESSION_DAYS * DAY) });
   return token;
 }
 
@@ -62,18 +68,22 @@ async function countTry(db: Db, key: string, most = TRIES, within = TRY_WINDOW):
   }
 }
 
-export async function signIn(email: string, password: string): Promise<string> {
+export async function signIn(email: string, password: string, from: Visitor = {}): Promise<string> {
   const db = await getDb();
   const address = email.trim().toLowerCase();
   const key = `email:${hashToken(address)}`;
+  const place = from.ip && `from:${hashToken(from.ip)}`;
+  // First, so someone trying one password on many accounts is stopped, and can't lock everyone else out on the way.
+  if (place) await countTry(db, place, TRIES_FROM_ONE_PLACE);
   await countTry(db, key);
   const [user] = await db.select().from(users).where(eq(sql`lower(${users.email})`, address));
   const correct = await verifyPassword(password, user?.passwordHash);
   if (!user || !correct || user.disabledAt) throw new UserError("That email and password don’t match.");
   await db.delete(signInAttempts).where(eq(signInAttempts.key, key));
+  if (place) await db.update(signInAttempts).set({ count: sql`greatest(${signInAttempts.count} - 1, 0)` }).where(eq(signInAttempts.key, place)); // Only wrong tries add up.
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   await db.delete(signInAttempts).where(lt(signInAttempts.resetsAt, new Date()));
-  return startSession(db, user.id);
+  return startSession(db, user.id, from.device);
 }
 
 /** Asks again before something that can't be undone, in case someone else is at the computer. */
@@ -100,7 +110,8 @@ export async function createInvite(db: Db | Tx, userId: string): Promise<string>
 }
 
 /** Counts every request the same way, whether or not anyone uses the address, so this can't be used to find out who does. */
-export async function countReset(email: string): Promise<void> {
+export async function countReset(email: string, from: Visitor = {}): Promise<void> {
+  if (from.ip) await countTry(await getDb(), `reset-from:${hashToken(from.ip)}`, RESETS_FROM_ONE_PLACE, HOUR);
   await countTry(await getDb(), `reset:${hashToken(email.trim().toLowerCase())}`, RESETS_AN_HOUR, HOUR);
 }
 
@@ -131,9 +142,13 @@ export async function readInvite(token: string) {
   return row ?? null;
 }
 
-export async function acceptInvite(token: string, password: string): Promise<string> {
+export function checkNewPassword(password: string): void {
   if (password.length < MIN_PASSWORD) throw new UserError(`Use at least ${MIN_PASSWORD} characters.`);
   if (password.length > 200) throw new UserError("Use fewer than 200 characters.");
+}
+
+export async function acceptInvite(token: string, password: string, from: Visitor = {}): Promise<string> {
+  checkNewPassword(password);
   const invite = await readInvite(token);
   if (!invite) throw new NotFoundError();
   const passwordHash = await hashPassword(password);
@@ -146,7 +161,7 @@ export async function acceptInvite(token: string, password: string): Promise<str
     await tx.delete(sessions).where(eq(sessions.userId, invite.userId));
     await tx.delete(invites).where(eq(invites.userId, invite.userId)); // Any other link would let someone change it again.
     await tx.delete(signInAttempts).where(eq(signInAttempts.key, `email:${hashToken(invite.email.toLowerCase())}`));
-    return startSession(tx, invite.userId);
+    return startSession(tx, invite.userId, from.device);
   });
 }
 

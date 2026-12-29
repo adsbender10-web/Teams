@@ -1,11 +1,11 @@
 import { FileText, Lock, Plus, SquareCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { newLinkAction, removeMemberAction } from "@/app/actions";
+import { editPersonAction, newLinkAction, removeMemberAction } from "@/app/actions";
 import { AccessSwitch } from "@/components/controls";
 import { ActionForm, Cancel, Confirm, DialogButton, Submit } from "@/components/forms";
 import { AddSomeone, InviteClientForm } from "@/components/people-forms";
-import { Avatar, cx, Dot } from "@/components/ui";
+import { Avatar, cx, Dot, Field, field } from "@/components/ui";
 import { count, SECTION_LABEL, SECTIONS, type Section } from "@/lib/labels";
 import { listDocuments } from "@/server/documents";
 import { workspacePeople } from "@/server/people";
@@ -61,7 +61,10 @@ export default async function People({ params, searchParams }: { params: Promise
         <h3 className="mt-9 border-b border-edge pb-2 text-[0.8125rem] font-normal text-soft">Client</h3>
         {client ? (
           <div className="grid grid-cols-4 items-center gap-y-3 border-b border-line py-3 text-center sm:grid-cols-[minmax(0,1fr)_repeat(4,5.25rem)_4.5rem]">
-            <span className="col-span-3 flex min-w-0 items-center gap-3 px-2 text-left sm:col-span-1"><Avatar name={client.name} large /><span className="min-w-0"><span className="block truncate font-semibold">{client.name}</span><span className="block text-[0.8125rem] break-all text-muted">{client.status === "invited" ? `Hasn’t joined yet, ${client.email}` : client.email}</span></span></span>
+            <span className="col-span-3 flex min-w-0 items-center gap-3 px-2 text-left sm:col-span-1"><Avatar name={client.name} large /><span className="min-w-0"><span className="block truncate font-semibold">{client.name}</span><span className="block text-[0.8125rem] break-all text-muted">{client.status === "invited" ? `Hasn’t joined yet, ${client.email}` : client.email}</span>
+              <DialogButton title={`Change ${client.name}’s email`} trigger="Change email" className="text-[0.8125rem] font-medium text-action underline underline-offset-4">
+                <ActionForm action={editPersonAction} linkFor={client.name}><input type="hidden" name="userId" value={client.id} /><Field label="Email" hint={client.status === "invited" ? "The old invite stops working and you get a new link." : "They sign in with the new one from then on. Their password stays the same."}><input name="email" type="email" required defaultValue={client.email} className={field} /></Field><div className="mt-6 flex justify-end gap-2"><Cancel /><Submit busy="Saving">Save</Submit></div></ActionForm>
+              </DialogButton></span></span>
             {SECTIONS.map((s, i) => <span key={s} className="row-start-2 text-[0.8125rem] sm:row-start-auto"><span className="sr-only">{SECTION_LABEL[s]}: </span>{clientSees[i]}</span>)}
             <span className="col-start-4 row-start-1 sm:col-start-auto sm:row-start-auto">
               <DialogButton title={`New link for ${client.name}`} trigger="New link" className="rounded-md px-2 py-1.5 text-[0.8125rem] font-medium text-soft hover:bg-ink/5">

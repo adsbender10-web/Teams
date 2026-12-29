@@ -32,7 +32,7 @@ export default async function Leads() {
               <div className="min-w-52 flex-1"><p className="font-semibold"><Dot colour={w.colour} className="mr-2 size-2.5" />{w.name}</p><p className="text-[0.8125rem] break-words text-muted">{w.project}, {w.email}</p></div>
               <div className="min-w-44 flex-1">{last ? <Link href={`/billing/${last.id}`} className="hover:underline">{money(last.total)}<span className="block text-[0.8125rem] text-muted">{STATE_LABEL[last.state]}{last.number && `, ${last.number}`}</span></Link> : <span className="text-muted">No quotation yet</span>}</div>
               <div className="flex flex-wrap gap-1">
-                <Confirm trigger="Close" title={`Close ${w.name}?`} message="They can’t sign in to see their quotations any more, and disappear from this list. Anything you sent stays in your billing lists." confirm="Close lead" action={archiveWorkspaceAction} values={{ workspaceId: w.id, back: "/billing/leads" }} />
+                <Confirm trigger="Close" title={`Close ${w.name}?`} message="They can’t sign in to see their quotations any more, and disappear from this list. Anything you sent stays in your billing lists, and you can bring them back from your settings." confirm="Close lead" action={archiveWorkspaceAction} values={{ workspaceId: w.id, back: "/billing/leads" }} />
                 <Link href={`/billing/new?kind=quotation&for=${w.id}`} className={button("quiet")}>New quotation</Link>
                 <DialogButton look={w.accepted ? "primary" : "plain"} title={`Make ${w.name} a client`} trigger="Make a client"><MakeClientForm workspaceId={w.id} name={w.name} project={w.project} /></DialogButton>
               </div>

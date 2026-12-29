@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { clientLogins, members, stageChanges, workspaces } from "@/db/schema";
@@ -8,6 +8,7 @@ import { HEADLINE, inSentence, STAGES, STAGE_LABEL, type Section, type Stage } f
 import type { Viewer } from "./accounts";
 import { changed, record } from "./activity";
 import { open, ownerOnly, type Workspace } from "./access";
+import { NotFoundError } from "./errors";
 import { callInput, detailsInput, parse, workspaceInput } from "./input";
 import { forgetForClient, tellClient } from "./notices";
 import { inviteClientLogin } from "./people";
@@ -117,6 +118,27 @@ export async function archiveWorkspace(viewer: Viewer, workspaceId: string): Pro
   await open(viewer, workspaceId);
   const db = await getDb();
   await db.update(workspaces).set({ archivedAt: new Date() }).where(eq(workspaces.id, workspaceId));
+  await record(db, viewer, workspaceId, "client.closed");
+}
+
+/** Closed clients and leads, the latest first. */
+export async function listClosed(viewer: Viewer) {
+  ownerOnly(viewer);
+  const db = await getDb();
+  return db.select({ id: workspaces.id, name: workspaces.name, project: workspaces.project, colour: workspaces.colour, lead: workspaces.lead, archivedAt: workspaces.archivedAt })
+    .from(workspaces).where(and(eq(workspaces.orgId, viewer.orgId), isNotNull(workspaces.archivedAt))).orderBy(desc(workspaces.archivedAt));
+}
+
+/** Everything comes back as it was: files, people, switches and the vault. */
+export async function reopenWorkspace(viewer: Viewer, workspaceId: string): Promise<{ lead: boolean }> {
+  ownerOnly(viewer);
+  if (!z.uuid().safeParse(workspaceId).success) throw new NotFoundError();
+  const db = await getDb();
+  const [back] = await db.update(workspaces).set({ archivedAt: null })
+    .where(and(eq(workspaces.id, workspaceId), eq(workspaces.orgId, viewer.orgId), isNotNull(workspaces.archivedAt))).returning({ lead: workspaces.lead });
+  if (!back) throw new NotFoundError();
+  await record(db, viewer, workspaceId, "client.reopened");
+  return back;
 }
 
 export type TimelineStep = { stage: Stage; label: string; state: "done" | "now" | "next"; note: string };

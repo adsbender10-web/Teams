@@ -4,6 +4,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { Tx } from "@/db";
 import { LEFT_OPEN, LOCKDOWN } from "@/db/lockdown";
 import { poolFor } from "@/db/pool";
+import { everyMinute } from "@/db/every-minute";
 import * as schema from "@/db/schema";
 import { appUrl, databaseUrl } from "@/lib/hosted";
 import { createAgency } from "@/server/accounts";
@@ -23,6 +24,8 @@ async function update(url: string) {
     if ((await pool.query(LEFT_OPEN)).rows.length) await pool.query(LOCKDOWN); // Only when a table is new, because it locks every table.
     const open = (await pool.query<{ who: string; table: string }>(LEFT_OPEN)).rows;
     if (open.length) throw new Error(`Supabase's web API can still reach: ${open.map((o) => `${o.table} (${o.who})`).join(", ")}`);
+
+    await everyMinute((words, values) => pool.query(words, values), appUrl());
 
     // A brand new website: make its first account, so nobody needs the database password on their own computer.
     const email = process.env.SETUP_OWNER_EMAIL;

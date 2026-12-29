@@ -117,7 +117,7 @@ export default async function Details({ params }: { params: Promise<{ id: string
             )}
           </div>
         </div>
-        {owner && <div className="mt-6 -ml-3 border-t border-edge pt-3"><Confirm trigger="Close this workspace" title={`Close ${w.name}?`} message={`It disappears for you, the team and ${w.name}. Nothing is deleted, but there isn’t a button to bring it back yet.`} confirm="Close workspace" action={archiveWorkspaceAction} values={{ workspaceId: id }} /></div>}
+        {owner && <div className="mt-6 -ml-3 border-t border-edge pt-3"><Confirm trigger="Close this workspace" title={`Close ${w.name}?`} message={`It disappears for you, the team and ${w.name}. Nothing is deleted, and you can bring it back from your settings.`} confirm="Close workspace" action={archiveWorkspaceAction} values={{ workspaceId: id }} /></div>}
       </aside>
     </div>
   );

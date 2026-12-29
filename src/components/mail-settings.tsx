@@ -24,7 +24,7 @@ export function MailSettings({ settings, role, owner }: Props) {
       </ul>
       {role === "owner" && (
         <section className="mt-9">
-          <h2 className="mb-2 text-lg">{ready ? "Is email working?" : "Turn on email"}</h2>
+          <h2 className="mb-2 text-base">{ready ? "Is email working?" : "Turn on email"}</h2>
           {testInbox && <p className="mb-3 text-soft">For testing, every email to anyone goes to <span className="break-all">{testInbox}</span> instead.</p>}
           {ready ? <TestEmail to={testInbox ?? email} /> : <p className="text-soft">Add the mail settings to the <code>.env</code> file and restart the app. The README explains it under “Email”. Until then, invites are links you copy and send.</p>}
           {problems.length > 0 && (

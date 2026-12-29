@@ -62,6 +62,9 @@ export function moment(at: Date, timezone: string, today: Day): string {
   return label === "Today" ? `Today, ${clock(at, timezone)}` : label;
 }
 
+/** The same inside a sentence: "today, 8:20", "yesterday" or "Thu 24 Dec". */
+export const momentWithin = (at: Date, timezone: string, today: Day) => moment(at, timezone, today).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
+
 /** Turns a date and time typed by someone in the agency's time zone into an exact moment. */
 export function fromLocal(local: string, timezone: string): Date {
   const guess = new Date(`${local}:00Z`).getTime();

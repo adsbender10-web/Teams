@@ -69,6 +69,8 @@ export const shiftInput = z.object({
 
 export const text = (label: string, max = 4000) => line(label, max);
 export const personInput = z.object({ name: line("their name", 80), email, jobTitle: optional(60) });
+export const ownName = line("your name", 80);
+export const agencyName = line("the agency’s name", 80);
 
 const gstin = z.string().trim().toUpperCase().refine(validGstin, "That GSTIN isn’t right. It has 15 characters, like 27AAPFU0939F1ZV. Check it against the registration certificate.");
 const digits = (label: string, most: number) => z.string().transform((typed, ctx) => {

@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "setup": "tsx --conditions=react-server scripts/setup.ts",
+    "restore": "tsx --conditions=react-server scripts/restore.ts",
     "demo": "tsx --conditions=react-server scripts/demo.ts",
     "apk": "tsx scripts/apk.ts",
     "db:generate": "drizzle-kit generate"

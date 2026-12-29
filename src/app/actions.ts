@@ -5,23 +5,25 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { Section } from "@/lib/labels";
+import { deviceName } from "@/lib/device";
 import { appUrl, needsSetting, samePlace } from "@/lib/hosted";
-import { acceptInvite, countReset, signIn, signOut, type Viewer } from "@/server/accounts";
+import { acceptInvite, countReset, readInvite, signIn, signOut, type Viewer, type Visitor } from "@/server/accounts";
 import { clockIn, clockOut, setDay, setShift } from "@/server/attendance";
 import type { Kind } from "@/lib/billing";
 import { acceptQuotation, addPayment, cancelBill, copyBill, createLead, declineQuotation, deleteDraft, makeClient, removePayment, saveBillingDetails, saveBuyer, saveDraft, sendBill, setReminders } from "@/server/billing";
 import { commentOnDocument, deleteDocument } from "@/server/documents";
-import { emailInvite, emailReset, sendTest, setMail } from "@/server/emails";
+import { emailInvite, emailPasswordChanged, emailReset, sendTest, setMail } from "@/server/emails";
 import { NotFoundError, UserError } from "@/server/errors";
 import { acceptOwnership, cancelHandover, finishHandover, offerOwnership } from "@/server/handover";
 import { markRead } from "@/server/notices";
-import { addMember, inviteClient, inviteMember, newLink, removeMember, setRemoved, setSwitch } from "@/server/people";
+import { addMember, editPerson, inviteClient, inviteMember, newLink, removeMember, setRemoved, setSwitch } from "@/server/people";
+import { changeName, changeOwnEmail, changePassword, renameAgency, signOutOthers } from "@/server/profile";
 import { addRequirement } from "@/server/requirements";
 import { setStorageLimit } from "@/server/room";
 import { clearSessionCookie, currentViewer, sessionToken, setSessionCookie } from "@/server/session";
 import { commentOnTask, createTask, deleteTask, moveTask, updateTask } from "@/server/tasks";
 import { addItem, deleteItem, letIn, openSecret, saveRecovery, saveVaultPassword, setUpVault, startAgain, startVault, updateItem } from "@/server/vault";
-import { archiveWorkspace, createWorkspace, setCall, setStage, setWaiting, updateDetails } from "@/server/workspaces";
+import { archiveWorkspace, createWorkspace, reopenWorkspace, setCall, setStage, setWaiting, updateDetails } from "@/server/workspaces";
 
 export type Result = { error?: string; link?: string; emailed?: string; notEmailed?: string; goTo?: string; sealed?: string };
 
@@ -61,8 +63,19 @@ async function inviteLink(viewer: Viewer, token: string): Promise<Result> {
   return { link, ...(await emailInvite(viewer, token, link)) };
 }
 
+/**
+ * Who is asking, as far as it can be known. Hosts put the real address in x-real-ip, or last in x-forwarded-for.
+ * What stands before that in x-forwarded-for can be made up, so it's never used.
+ */
+async function visitor(): Promise<Visitor> {
+  const all = await headers();
+  const ip = all.get("x-real-ip")?.trim() || all.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  return { ip: ip || undefined, device: deviceName(all.get("user-agent")) };
+}
+
 export async function signInAction(form: FormData): Promise<Result> {
-  const result = await explain(async () => { await setSessionCookie(await signIn(get(form, "email"), get(form, "password"))); });
+  const from = await visitor();
+  const result = await explain(async () => { await setSessionCookie(await signIn(get(form, "email"), get(form, "password"), from)); });
   if (!result.error) redirect(samePlace(get(form, "to")));
   return result;
 }
@@ -70,7 +83,8 @@ export async function signInAction(form: FormData): Promise<Result> {
 /** Answers the same way for every address, and sends the email afterwards, so even the time it takes says nothing. */
 export async function forgotAction(form: FormData): Promise<Result> {
   const email = get(form, "email");
-  const result = await explain(() => countReset(email));
+  const from = await visitor();
+  const result = await explain(() => countReset(email, from));
   if (result.error) return result;
   const urlFor = await linkMaker();
   after(() => emailReset(email, urlFor));
@@ -78,7 +92,12 @@ export async function forgotAction(form: FormData): Promise<Result> {
 }
 
 export async function acceptInviteAction(form: FormData): Promise<Result> {
-  const result = await explain(async () => { await setSessionCookie(await acceptInvite(get(form, "token"), get(form, "password"))); });
+  const from = await visitor();
+  const result = await explain(async () => {
+    const before = await readInvite(get(form, "token"));
+    await setSessionCookie(await acceptInvite(get(form, "token"), get(form, "password"), from));
+    if (before?.returning) after(() => emailPasswordChanged(before.email));
+  });
   if (!result.error) redirect("/");
   return result;
 }
@@ -101,6 +120,19 @@ export const archiveWorkspaceAction = async (form: FormData) => change(async (vi
   await archiveWorkspace(viewer, get(form, "workspaceId"));
   return { goTo: samePlace(get(form, "back") || "/week") };
 });
+export const reopenWorkspaceAction = async (form: FormData) => change(async (viewer) => {
+  const { lead } = await reopenWorkspace(viewer, get(form, "workspaceId"));
+  return { goTo: lead ? "/billing/leads" : `/w/${get(form, "workspaceId")}` };
+});
+
+export const changeNameAction = async (form: FormData) => change((viewer) => changeName(viewer, get(form, "name")));
+export const renameAgencyAction = async (form: FormData) => change((viewer) => renameAgency(viewer, get(form, "name")));
+export const changeOwnEmailAction = async (form: FormData) => change((viewer) => changeOwnEmail(viewer, get(form, "password"), get(form, "email")));
+export const changePasswordAction = async (form: FormData) => change(async (viewer) => {
+  await changePassword(viewer, (await sessionToken())!, get(form, "current"), get(form, "password"));
+  after(() => emailPasswordChanged(viewer.email));
+});
+export const signOutOthersAction = async () => change(async (viewer) => signOutOthers(viewer, (await sessionToken())!));
 
 const taskFields = (form: FormData) => ({ ...fields(form), assignees: form.getAll("assignees").map(String) });
 export const createTaskAction = async (form: FormData) => change(async (viewer) => { await createTask(viewer, get(form, "workspaceId"), taskFields(form)); });
@@ -125,6 +157,10 @@ export const addRequirementAction = async (form: FormData) => change((viewer) =>
 export const inviteClientAction = async (form: FormData) => change(async (viewer) => inviteLink(viewer, await inviteClient(viewer, get(form, "workspaceId"), get(form, "email"))));
 export const inviteMemberAction = async (form: FormData) => change(async (viewer) => inviteLink(viewer, await inviteMember(viewer, fields(form), get(form, "workspaceId") || undefined)));
 export const newLinkAction = async (form: FormData) => change(async (viewer) => inviteLink(viewer, await newLink(viewer, get(form, "userId"))));
+export const editPersonAction = async (form: FormData) => change(async (viewer) => {
+  const token = await editPerson(viewer, get(form, "userId"), fields(form));
+  return token ? inviteLink(viewer, token) : {};
+});
 export const addMemberAction = async (form: FormData) => change((viewer) => addMember(viewer, get(form, "workspaceId"), get(form, "userId")));
 export const removeMemberAction = async (form: FormData) => change((viewer) => removeMember(viewer, get(form, "workspaceId"), get(form, "userId")));
 export const setSwitchAction = async (workspaceId: string, userId: string, section: string, on: boolean) => change((viewer) => setSwitch(viewer, workspaceId, userId, section as Section, on));

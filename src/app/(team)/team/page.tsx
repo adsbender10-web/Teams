@@ -1,10 +1,10 @@
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { newLinkAction, setRemovedAction } from "@/app/actions";
+import { editPersonAction, newLinkAction, setRemovedAction } from "@/app/actions";
 import { ActionForm, Cancel, Confirm, DialogButton, Submit } from "@/components/forms";
 import { InviteMemberForm } from "@/components/people-forms";
-import { Avatar, button, Dot, Empty } from "@/components/ui";
+import { Avatar, button, Dot, Empty, Field, field } from "@/components/ui";
 import { mailReady } from "@/server/mail";
 import { listTeam } from "@/server/people";
 import { requireOwner } from "@/server/session";
@@ -35,6 +35,15 @@ export default async function Team() {
                 <Confirm trigger="Bring back" title={`Bring ${p.name} back?`} message="They can sign in again and see the clients they’re still on." confirm="Bring back" action={setRemovedAction} values={{ userId: p.id, removed: "no" }} />
               ) : (
                 <>
+                  <DialogButton look="quiet" title={`Edit ${p.name}`} trigger="Edit" label={`Edit ${p.name}`}>
+                    <ActionForm action={editPersonAction} className="space-y-5" linkFor={p.name}>
+                      <input type="hidden" name="userId" value={p.id} />
+                      <Field label="Name"><input name="name" required maxLength={80} defaultValue={p.name} className={field} /></Field>
+                      <Field label="Email" hint={p.status === "invited" ? "If you change it, the old invite stops working and you get a new link." : "They sign in with the new one from then on. Their password stays the same."}><input name="email" type="email" required defaultValue={p.email} className={field} /></Field>
+                      <Field label="What they do"><input name="jobTitle" maxLength={60} defaultValue={p.jobTitle ?? ""} className={field} /></Field>
+                      <div className="flex justify-end gap-2"><Cancel /><Submit busy="Saving">Save</Submit></div>
+                    </ActionForm>
+                  </DialogButton>
                   <DialogButton look="quiet" title={`New link for ${p.name}`} trigger="New link">
                     <ActionForm action={newLinkAction} linkFor={p.name}>
                       <input type="hidden" name="userId" value={p.id} />
