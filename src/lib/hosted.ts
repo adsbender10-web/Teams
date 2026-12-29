@@ -10,6 +10,9 @@ export const appUrl = () => (siteUrl() || "http://localhost:3000").replace(/\/$/
 /** Set while the website moves to another database, and used instead of the old one from then on. */
 export const movingTo = () => process.env.MOVE_TO_DATABASE_URL?.trim() || undefined;
 
+/** Where `vercel.json` runs the website, in Supabase's words. A database anywhere else makes every page slow. */
+const REGION = "ap-south-1";
+
 /** What is wrong with the address to move to, in words for whoever pasted it. */
 export function problemWithMove(): string | null {
   const to = movingTo();
@@ -17,6 +20,8 @@ export function problemWithMove(): string | null {
   if (/YOUR-PASSWORD/i.test(to)) return "Put the database password in place of [YOUR-PASSWORD].";
   if (!URL.canParse(to) || !/^postgres(ql)?:$/.test(new URL(to).protocol) || /%(?![0-9a-f]{2})/i.test(to)) return "It has to be the whole address, starting with postgresql://. A password with characters such as @, #, % or / breaks it: reset it to one with only letters and digits.";
   if (/^db\..*\.supabase\.co$/.test(new URL(to).hostname)) return "That’s the direct address, which Vercel can’t reach. Copy the Transaction pooler address.";
+  const region = /^aws-\d+-(.+)\.pooler\.supabase\.com$/.exec(new URL(to).hostname)?.[1];
+  if (region && region !== REGION) return `That database is in ${region}, but the website runs in Mumbai (${REGION}). Copy the address of a project in Mumbai.`;
   const old = databaseUrl("direct", "old");
   if (!old || !URL.canParse(old)) return "DATABASE_URL has to keep the old database’s address, because the data comes from there.";
   const place = (url: URL) => `${url.username}@${url.hostname}${url.pathname}`;

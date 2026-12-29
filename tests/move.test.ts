@@ -100,7 +100,10 @@ describe("the address to move to", () => {
     expect(said(next.replace(":p@", ":[YOUR-PASSWORD]@"))).toMatch(/in place of/);
     expect(said("aws-0-ap-south-1.pooler.supabase.com")).toMatch(/whole address/);
     expect(said("postgresql://postgres:p@db.abc.supabase.co:5432/postgres")).toMatch(/direct address/);
-    expect(said(old)).toMatch(/in use now/);
+    expect(said(old)).toMatch(/is in eu-west-1/);
+    expect(said(next.replace("ap-south-1", "ap-southeast-1"))).toMatch(/is in ap-southeast-1/);
+    vi.stubEnv("DATABASE_URL", next);
+    expect(said(next.replace(":p@", ":other@"))).toMatch(/in use now/);
     expect(said("postgresql://u:50%off@h/x")).toMatch(/whole address|characters/);
   });
 });
