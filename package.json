@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "next dev --hostname localhost",
     "build": "next build",
-    "vercel-build": "tsx --conditions=react-server scripts/migrate.ts && next build",
+    "vercel-build": "tsx --conditions=react-server scripts/migrate.ts && next build && tsx --conditions=react-server scripts/move.ts",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

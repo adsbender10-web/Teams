@@ -1,7 +1,7 @@
 import "server-only";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { getDb, type Tx } from "@/db";
+import { getDb, type Db, type Tx } from "@/db";
 import { backups, organisations } from "@/db/schema";
 import { addDays, dayIn } from "@/lib/dates";
 import type { Viewer } from "./accounts";
@@ -32,8 +32,8 @@ async function tables(tx: Tx): Promise<{ name: string; columns: string[] }[]> {
 }
 
 /** Everything as it was at one moment, even if people are working meanwhile. */
-export async function copyDatabase(now = new Date()): Promise<Buffer> {
-  const db = await getDb();
+export async function copyDatabase(now = new Date(), from?: Db): Promise<Buffer> {
+  const db = from ?? await getDb();
   const saved = await db.transaction(async (tx) => {
     const all: Saved = { version: 1, madeAt: now.toISOString(), tables: [] };
     for (const table of await tables(tx)) {
@@ -74,11 +74,11 @@ export async function lastBackup(viewer: Viewer) {
 }
 
 /** Puts a copy into an empty database, all of it or nothing. The tables may be newer than the copy: columns added since get their usual value. */
-export async function restoreDatabase(bytes: Uint8Array): Promise<{ madeAt: string; tables: number }> {
+export async function restoreDatabase(bytes: Uint8Array, into?: Db): Promise<{ madeAt: string; tables: number }> {
   let saved: Saved | undefined;
   try { saved = JSON.parse(gunzipSync(bytes).toString("utf8")) as Saved; } catch { /* Said below. */ }
   if (saved?.version !== 1 || !Array.isArray(saved.tables)) throw new Error("This isn’t a backup of 7DOT Teams, or the file is damaged.");
-  const db = await getDb();
+  const db = into ?? await getDb();
   if (await db.$count(organisations)) throw new Error("This database already has an agency in it, so nothing was changed. Restore into an empty one.");
   await db.transaction(async (tx) => {
     const now = new Map((await tables(tx)).map((t) => [t.name, t.columns]));
@@ -95,6 +95,8 @@ export async function restoreDatabase(bytes: Uint8Array): Promise<{ madeAt: stri
       if (columns.length !== next.columns.length) throw new Error(`This backup has something in “${next.name}” that this version of the app doesn’t know. Use the version it was made with.`);
       const list = sql.join(columns.map(name), sql`, `);
       await tx.execute(sql`insert into public.${name(next.name)} (${list}) overriding system value select ${list} from json_populate_recordset(null::public.${name(next.name)}, ${next.rows}::json)`);
+      const { rows: [check] } = await tx.execute<{ whole: boolean }>(sql`select (select count(*) from public.${name(next.name)}) = json_array_length(${next.rows}::json) as whole`);
+      if (!check?.whole) throw new Error(`Not everything in “${next.name}” came across, so nothing was kept.`);
     }
     // The history counts on from its last entry.
     await tx.execute(sql`select setval(pg_get_serial_sequence('public.activity', 'id'), (select max(id) from public.activity)) where exists (select 1 from public.activity)`);

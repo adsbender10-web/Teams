@@ -190,6 +190,20 @@ npm run restore -- backup-2027-01-31.json.gz
 
 Set `DATABASE_URL` to the new database first; without it, the backup goes into the local one in `.data/`, which is a good way to try it. It refuses a database that already has an agency in it. Then point the website at the new database and deploy (`src/server/backup.ts`).
 
+## Moving the database
+
+To move the live website to another Postgres, for example a Supabase project in another region:
+
+1. Make the new, empty project. Copy its **Transaction pooler** address, with the password filled in.
+2. In Vercel, add it as `MOVE_TO_DATABASE_URL`, for Production only. Leave `DATABASE_URL` as it is.
+3. Deploy. The build prepares the new database, builds the website, and then copies everything across. While it copies, and until the new version is live, people can read but not save. The build log ends with "Moved everything from … to …".
+
+If anything fails, the website goes on with the old database. Everyone signs in again afterwards. The old database can only be read from then on (`src/db/move.ts`).
+
+**To take it back**, delete `MOVE_TO_DATABASE_URL` and deploy again. What was saved since the move stays behind in the new database.
+
+**To finish**, after a week or so: put the new address in `DATABASE_URL`, delete `MOVE_TO_DATABASE_URL`, deploy, check that the website still has everything, and only then delete the old project.
+
 ## When something goes wrong
 
 Errors are counted per kind and kept for 30 days, under Settings, "How the app is doing". They say which kind of page failed and why, without addresses or anything people typed (`src/server/problems.ts`). Vercel's free plan keeps its own log for only an hour.
@@ -225,7 +239,7 @@ The test app only works while the cable is connected.
 ### On Vercel
 
 1. Link the folder: `npx vercel link`.
-2. Make a free Supabase project in Singapore, next to where `vercel.json` runs the app. Copy its **Transaction pooler** address (Connect, at the top) into a Vercel variable called `DATABASE_URL`, for Production. Neon works too. Each deploy shuts Supabase's public web API out of every table (`src/db/lockdown.ts`).
+2. Make a free Supabase project in Mumbai (`ap-south-1`), next to where `vercel.json` runs the app (`bom1`). Every page asks the database several things one after another, so a database on another continent makes pages take seconds. Copy its **Transaction pooler** address (Connect, at the top) into a Vercel variable called `DATABASE_URL`, for Production. Neon works too. Each deploy shuts Supabase's public web API out of every table (`src/db/lockdown.ts`).
 3. Add a **private** Blob store for files: `npx vercel blob create-store 7dot-files --access private`. It sets `BLOB_READ_WRITE_TOKEN`.
 4. Optional: `MAIL_FROM` and `RESEND_API_KEY` for email, and `APP_URL` if you use your own domain.
 5. Deploy with `npx vercel --prod`. The database is brought up to date first (`scripts/migrate.ts`).
