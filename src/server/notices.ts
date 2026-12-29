@@ -5,17 +5,18 @@ import { clientLogins, members, notices, users, workspaces } from "@/db/schema";
 import type { Section } from "@/lib/labels";
 import type { Viewer } from "./accounts";
 
-type Notice = { workspaceId: string; section: Section; title: string; detail?: string; href: string; topic?: string };
+type Notice = { workspaceId: string; section: Section | "billing"; title: string; detail?: string; href: string; topic?: string };
 
-/** Tells the owner, plus the given team members who can open that section. Never the person who did it. */
+/** Tells the owner, plus the given team members who can open that section. Never the person who did it. Billing news is for the owner alone. */
 export async function notify(actor: Viewer, notice: Notice, alsoTell: "everyone" | string[]): Promise<void> {
+  const { section } = notice;
   const db = await getDb();
   const owners = await db.select({ id: users.id }).from(users)
     .where(and(eq(users.orgId, actor.orgId), eq(users.role, "owner"), isNull(users.disabledAt)));
-  const team = alsoTell !== "everyone" && !alsoTell.length ? [] : await db.select({ id: users.id }).from(members)
+  const team = section === "billing" || (alsoTell !== "everyone" && !alsoTell.length) ? [] : await db.select({ id: users.id }).from(members)
     .innerJoin(users, eq(users.id, members.userId))
     .where(and(
-      eq(members.workspaceId, notice.workspaceId), eq(members[notice.section], true), isNull(users.disabledAt),
+      eq(members.workspaceId, notice.workspaceId), eq(members[section], true), isNull(users.disabledAt),
       alsoTell === "everyone" ? undefined : inArray(users.id, alsoTell),
     ));
   const to = new Set([...owners, ...team].map((u) => u.id));
@@ -24,7 +25,7 @@ export async function notify(actor: Viewer, notice: Notice, alsoTell: "everyone"
 }
 
 /** Tells a client's login. Only for things the client can see, and never with a team member's name in it. */
-export async function tellClient(actor: Viewer, notice: Omit<Notice, "section"> & { section: "documents" | "details" | "vault"; topic?: string }): Promise<void> {
+export async function tellClient(actor: Viewer, notice: Omit<Notice, "section"> & { section: "documents" | "details" | "vault" | "billing"; topic?: string }): Promise<void> {
   const db = await getDb();
   const [client] = await db.select({ id: users.id }).from(clientLogins).innerJoin(users, eq(users.id, clientLogins.userId))
     .where(and(eq(clientLogins.workspaceId, notice.workspaceId), isNull(users.disabledAt)));

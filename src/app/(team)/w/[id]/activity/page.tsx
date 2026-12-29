@@ -10,7 +10,7 @@ import { history } from "@/server/activity";
 import { orNotFound, requireTeam } from "@/server/session";
 
 export const metadata: Metadata = { title: "Activity" };
-const LABEL = { ...SECTION_LABEL, people: "People and access" };
+const LABEL = { ...SECTION_LABEL, people: "People and access", billing: "Billing" };
 
 type Search = Record<"section" | "who" | "before", string | string[] | undefined>;
 const text = (value: Search["who"]) => typeof value === "string" ? value : undefined;

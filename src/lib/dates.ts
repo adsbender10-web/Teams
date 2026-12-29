@@ -34,6 +34,9 @@ export function longDate(day: Day, today: Day): string {
   return format(day, { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** "29 January 2027", for papers that are kept. */
+export const fullDate = (day: Day) => format(day, { day: "numeric", month: "long", year: "numeric" });
+
 /** "Today", "Tomorrow", "Yesterday" or "Thu 24 Dec". */
 export function shortDate(day: Day, today: Day): string {
   const gap = daysBetween(today, day);

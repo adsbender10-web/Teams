@@ -17,6 +17,7 @@ const allow = (...sections: Section[]) =>
  *  - The owner sees everything in their own agency.
  *  - A team member sees the sections switched on for them, in workspaces they were added to.
  *  - A client sees their own workspace, and never tasks. There is no switch for that.
+ *  - A lead, who isn't a client yet, sees none of it. Quotations and invoices have their own rules, in billing.ts.
  */
 export async function accessTo(viewer: Viewer, workspaceId: string): Promise<Access | null> {
   if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return null;
@@ -30,7 +31,7 @@ export async function accessTo(viewer: Viewer, workspaceId: string): Promise<Acc
   if (viewer.role === "client") {
     const [login] = await db.select().from(clientLogins)
       .where(and(eq(clientLogins.workspaceId, workspaceId), eq(clientLogins.userId, viewer.id)));
-    return login ? { workspace, can: allow("documents", "details", "vault") } : null;
+    return login ? { workspace, can: workspace.lead ? allow() : allow("documents", "details", "vault") } : null;
   }
 
   const [member] = await db.select().from(members)

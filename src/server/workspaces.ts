@@ -17,7 +17,7 @@ export type WorkspaceSummary = {
   launchOn: string | null; meetUrl: string | null; nextCallAt: Date | null; can: Record<Section, boolean>;
 };
 
-/** Every workspace this person belongs to, with what they can open in each. */
+/** Every workspace this person belongs to, with what they can open in each. Leads are on the Billing page instead. */
 export async function listWorkspaces(viewer: Viewer): Promise<WorkspaceSummary[]> {
   const db = await getDb();
   const columns = {
@@ -27,19 +27,19 @@ export async function listWorkspaces(viewer: Viewer): Promise<WorkspaceSummary[]
   };
   const mine = and(eq(workspaces.orgId, viewer.orgId), isNull(workspaces.archivedAt));
   if (viewer.role === "owner") {
-    const rows = await db.select(columns).from(workspaces).where(mine).orderBy(asc(workspaces.createdAt));
+    const rows = await db.select(columns).from(workspaces).where(and(mine, eq(workspaces.lead, false))).orderBy(asc(workspaces.createdAt));
     return rows.map((w) => ({ ...w, can: { tasks: true, documents: true, details: true, vault: true } }));
   }
   if (viewer.role === "client") {
-    const rows = await db.select(columns).from(workspaces)
+    const rows = await db.select({ ...columns, lead: workspaces.lead }).from(workspaces)
       .innerJoin(clientLogins, and(eq(clientLogins.workspaceId, workspaces.id), eq(clientLogins.userId, viewer.id)))
       .where(mine).orderBy(asc(workspaces.createdAt));
-    return rows.map((w) => ({ ...w, can: { tasks: false, documents: true, details: true, vault: true } }));
+    return rows.map(({ lead, ...w }) => ({ ...w, can: { tasks: false, documents: !lead, details: !lead, vault: !lead } }));
   }
   const rows = await db.select({ ...columns, tasks: members.tasks, documents: members.documents, details: members.details, vault: members.vault })
     .from(workspaces)
     .innerJoin(members, and(eq(members.workspaceId, workspaces.id), eq(members.userId, viewer.id)))
-    .where(mine).orderBy(asc(workspaces.createdAt));
+    .where(and(mine, eq(workspaces.lead, false))).orderBy(asc(workspaces.createdAt));
   return rows.map(({ tasks, documents, details, vault, ...w }) => ({ ...w, can: { tasks, documents, details, vault } }));
 }
 

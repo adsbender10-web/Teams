@@ -1,5 +1,6 @@
 import "server-only";
 import { closeShifts } from "./attendance";
+import { remindAboutPayments } from "./billing";
 import { queueNews, sendQueued } from "./emails";
 import { clearUnfinished } from "./room";
 
@@ -8,6 +9,7 @@ type Job = { what: string; run: () => Promise<unknown>; busy?: boolean; last?: s
 /** Email is separate, so a slow mail server never delays a shift. */
 const jobs: Job[] = [
   { what: "check for finished shifts", run: () => closeShifts() },
+  { what: "remind clients about payments", run: () => remindAboutPayments() },
   { what: "send emails", run: async () => { await queueNews(); await sendQueued(); } },
   { what: "clear unfinished uploads", run: () => clearUnfinished() },
 ];

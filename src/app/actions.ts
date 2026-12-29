@@ -8,6 +8,8 @@ import type { Section } from "@/lib/labels";
 import { appUrl, needsSetting, samePlace } from "@/lib/hosted";
 import { acceptInvite, countReset, signIn, signOut, type Viewer } from "@/server/accounts";
 import { clockIn, clockOut, setDay, setShift } from "@/server/attendance";
+import type { Kind } from "@/lib/billing";
+import { acceptQuotation, addPayment, cancelBill, copyBill, createLead, declineQuotation, deleteDraft, makeClient, removePayment, saveBillingDetails, saveBuyer, saveDraft, sendBill, setReminders } from "@/server/billing";
 import { commentOnDocument, deleteDocument } from "@/server/documents";
 import { emailInvite, emailReset, sendTest, setMail } from "@/server/emails";
 import { NotFoundError, UserError } from "@/server/errors";
@@ -31,7 +33,8 @@ async function change(run: (viewer: Viewer) => Promise<Result | void>): Promise<
   const viewer = await currentViewer();
   if (!viewer) redirect("/sign-in");
   const result = await explain(() => run(viewer));
-  if (!result.error) revalidatePath("/", "layout");
+  // A link is shown only once. Refreshing now could take the window showing it away, so that waits until it's closed.
+  if (!result.error && !result.link) revalidatePath("/", "layout");
   return result;
 }
 
@@ -96,7 +99,7 @@ export const setWaitingAction = async (form: FormData) => change((viewer) => set
 export const setCallAction = async (form: FormData) => change((viewer) => setCall(viewer, get(form, "workspaceId"), fields(form)));
 export const archiveWorkspaceAction = async (form: FormData) => change(async (viewer) => {
   await archiveWorkspace(viewer, get(form, "workspaceId"));
-  return { goTo: "/week" };
+  return { goTo: samePlace(get(form, "back") || "/week") };
 });
 
 const taskFields = (form: FormData) => ({ ...fields(form), assignees: form.getAll("assignees").map(String) });
@@ -144,6 +147,37 @@ export const offerOwnershipAction = async (form: FormData) => change((viewer) =>
 export const cancelHandoverAction = async () => change((viewer) => cancelHandover(viewer));
 export const acceptOwnershipAction = async (keys: unknown) => change((viewer) => acceptOwnership(viewer, keys));
 export const finishHandoverAction = async (password: string, shares: unknown) => change((viewer) => finishHandover(viewer, password, shares));
+
+// Quotations and invoices.
+export const saveBillingDetailsAction = async (form: FormData) => change(async (viewer) => {
+  await saveBillingDetails(viewer, fields(form));
+  return { goTo: samePlace(get(form, "back") || "/billing") };
+});
+export const setRemindersAction = async (on: boolean) => change((viewer) => setReminders(viewer, on === true));
+export const saveBuyerAction = async (form: FormData) => change((viewer) => saveBuyer(viewer, get(form, "workspaceId"), fields(form)));
+export const createLeadAction = async (form: FormData) => change(async (viewer) => ({ goTo: `/billing/new?kind=quotation&for=${await createLead(viewer, fields(form))}` }));
+export const makeClientAction = async (form: FormData) => change(async (viewer) => {
+  await makeClient(viewer, get(form, "workspaceId"), fields(form));
+  return { goTo: `/w/${get(form, "workspaceId")}/people` };
+});
+export const saveDraftAction = async (form: FormData) => change(async (viewer) => ({ goTo: `/billing/${await saveDraft(viewer, fields(form))}` }));
+export const deleteDraftAction = async (form: FormData) => change(async (viewer) => {
+  await deleteDraft(viewer, get(form, "id"));
+  return { goTo: get(form, "kind") === "quotation" ? "/billing/quotations" : "/billing" };
+});
+export const copyBillAction = async (form: FormData) => change(async (viewer) => ({ goTo: `/billing/${await copyBill(viewer, get(form, "id"), (get(form, "as") || undefined) as Kind | undefined)}/edit` }));
+export const sendBillAction = async (form: FormData) => change(async (viewer) => {
+  const { token } = await sendBill(viewer, get(form, "id"), get(form, "email"));
+  return token ? inviteLink(viewer, token) : {};
+});
+export const cancelBillAction = async (form: FormData) => change((viewer) => cancelBill(viewer, get(form, "id"), get(form, "reason")));
+export const acceptQuotationAction = async (form: FormData) => change(async (viewer) => {
+  const invoice = await acceptQuotation(viewer, get(form, "id"));
+  return viewer.role === "client" ? { goTo: `/home/billing/${invoice}` } : {};
+});
+export const declineQuotationAction = async (form: FormData) => change((viewer) => declineQuotation(viewer, get(form, "id"), get(form, "reason")));
+export const addPaymentAction = async (form: FormData) => change((viewer) => addPayment(viewer, get(form, "id"), fields(form)));
+export const removePaymentAction = async (form: FormData) => change((viewer) => removePayment(viewer, get(form, "paymentId")));
 
 export const clockInAction = async () => change((viewer) => clockIn(viewer));
 export const clockOutAction = async () => change((viewer) => clockOut(viewer));

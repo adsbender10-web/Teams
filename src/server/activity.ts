@@ -30,7 +30,7 @@ export function changed<T extends object>(before: T, after: Partial<T>, names: P
 export async function history(viewer: Viewer, workspaceId: string, filter: { section?: string; who?: string; before?: number } = {}) {
   if (viewer.role === "client") throw new NotFoundError();
   const { can } = await open(viewer, workspaceId);
-  const sections: ActivitySection[] = [...SECTIONS.filter((s) => can[s]), ...(viewer.role === "owner" ? ["people" as const] : [])];
+  const sections: ActivitySection[] = [...SECTIONS.filter((s) => can[s]), ...(viewer.role === "owner" ? ["billing" as const, "people" as const] : [])];
   const mine = and(eq(activity.workspaceId, workspaceId), inArray(activity.section, sections));
   const db = await getDb();
   const people = await db.selectDistinct({ id: users.id, name: users.name }).from(activity).innerJoin(users, eq(users.id, activity.actorId)).where(mine).orderBy(asc(users.name));
@@ -39,14 +39,14 @@ export async function history(viewer: Viewer, workspaceId: string, filter: { sec
   const rows = await db.select({
     id: activity.id, kind: activity.kind, subject: activity.subject, detail: activity.detail, at: activity.at, actorId: users.id, actor: users.name,
     // Only things that still exist get a link.
-    taskId: tasks.id, documentId: documents.id,
+    taskId: tasks.id, documentId: documents.id, billId: sql<string | null>`case when ${activity.section} = 'billing' then ${activity.itemId} end`,
   }).from(activity).innerJoin(users, eq(users.id, activity.actorId))
     .leftJoin(tasks, and(eq(activity.section, "tasks"), eq(tasks.id, activity.itemId)))
     .leftJoin(documents, and(eq(activity.section, "documents"), eq(documents.id, activity.itemId)))
     .where(and(mine, section && eq(activity.section, section), who ? eq(activity.actorId, who) : undefined, filter.before ? lt(activity.id, filter.before) : undefined))
     .orderBy(desc(activity.id)).limit(PAGE + 1);
-  const items = rows.slice(0, PAGE).map(({ taskId, documentId, ...r }) => ({
-    ...r, href: taskId ? `/w/${workspaceId}/tasks?task=${taskId}` : documentId ? `/w/${workspaceId}/documents?file=${documentId}` : null,
+  const items = rows.slice(0, PAGE).map(({ taskId, documentId, billId, ...r }) => ({
+    ...r, href: taskId ? `/w/${workspaceId}/tasks?task=${taskId}` : documentId ? `/w/${workspaceId}/documents?file=${documentId}` : billId ? `/billing/${billId}` : null,
   }));
   return { items, older: rows.length > PAGE ? items.at(-1)!.id : null, sections, people, section, who };
 }

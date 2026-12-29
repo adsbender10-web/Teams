@@ -43,9 +43,10 @@ It prints a link where the owner chooses a password. The owner then invites the 
 | Tasks and who is doing them | Yes | If switched on | Never |
 | Vault | All | If switched on, and the owner has let them in | What they saved themselves |
 | Activity history | All of it | The sections switched on for them, and never who was given access | Never |
+| Quotations, invoices and payments | All | Never | Their own, once sent |
 | Shifts and attendance | Everyone's, and can change them | Their own, plus the message with everyone's result when a shift ends | Never |
 
-These rules are checked on the server in `src/server/`, not only hidden on the page. `tests/access.test.ts`, `tests/vault.test.ts` and `tests/attendance.test.ts` cover them.
+These rules are checked on the server in `src/server/`, not only hidden on the page. `tests/access.test.ts`, `tests/vault.test.ts`, `tests/attendance.test.ts` and `tests/billing.test.ts` cover them.
 
 ## Changing the owner
 
@@ -78,6 +79,24 @@ What it does not protect against:
 Only the vault is encrypted this way. Don't put secrets in documents, requirements, tasks or comments.
 
 The vault needs `https://`, or `localhost` while developing.
+
+## Quotations and invoices
+
+The owner finds these under Billing. Clients have a Billing tab with their own. Team members never see any of it, and there is no switch for it.
+
+1. **Billing details** come first: business name, address, GSTIN, bank account, UPI ID, and the number the next invoice should have, to carry on from invoices made elsewhere.
+2. **A quotation** goes to a client, or to a *lead*: someone who isn't a client yet. A lead gets a login that shows their quotations and invoices and nothing else. One button turns them into a client with a workspace.
+3. **Accepting it** makes the invoice and sends it straight away. Invoices can also be made by hand.
+4. **Payments** are noted by hand, in full or in part. Nothing is paid through this app. The invoice shows the bank details and a UPI code with the amount filled in.
+5. **Reminders** go to the client two days before the last day to pay, the day after it, and after one and two weeks. They stop once it's paid, and can be switched off.
+
+How it's kept right:
+
+- Numbers are given out when something is sent, without gaps, and start again each April (`INV/26-27/0001`).
+- What was sent can't be changed, and it keeps the addresses and bank details of that day. An invoice is cancelled, not deleted.
+- CGST with SGST (or UTGST) within one state, IGST between states. Money is counted in whole paise, and the total is rounded to the nearest rupee. The sums are in `src/lib/billing.ts`.
+
+Not covered: e-invoicing with an IRN, which is compulsory above a certain yearly turnover, clients in a Special Economic Zone or abroad, credit notes, and other currencies. Have an accountant look at the first invoice.
 
 ## Shifts and attendance
 
@@ -134,7 +153,7 @@ What gets sent:
 
 - **Invites and new-password links**, straight away. The link is never stored.
 - **The team:** what reaches their inbox in the app, including shift results. It waits two minutes, skips what was read meanwhile, and combines the rest, with at least ten minutes between emails to one person.
-- **Clients:** status changes, files and comments from the agency, planned calls, and what the owner is waiting for. Never tasks or team members' names.
+- **Clients:** status changes, files and comments from the agency, planned calls, what the owner is waiting for, quotations, invoices and payment reminders. Never tasks or team members' names.
 
 Everyone chooses what they get, on their settings page. A failed email is tried six times over about nine hours. Vault contents are never in an email, but titles and the start of comments are, so keep secrets in the vault. The rules are in `src/server/emails.ts`, covered by `tests/emails.test.ts`.
 

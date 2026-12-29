@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
-import { moveTaskAction, sendTestAction, setMailAction, setStageAction, setSwitchAction } from "@/app/actions";
+import { moveTaskAction, sendTestAction, setMailAction, setRemindersAction, setStageAction, setSwitchAction } from "@/app/actions";
 import { STAGES, STAGE_LABEL, STATUSES, STATUS_LABEL, type Stage, type Status } from "@/lib/labels";
 import { button, cx } from "./ui";
 
@@ -67,6 +67,10 @@ export function AccessSwitch({ workspaceId, userId, section, on, label }: { work
 
 export function MailSwitch({ kind, on, label }: { kind: "work" | "attendance"; on: boolean; label: string }) {
   return <Switch on={on} label={label} save={(next) => setMailAction(kind, next)} />;
+}
+
+export function ReminderSwitch({ on, label }: { on: boolean; label: string }) {
+  return <Switch on={on} label={label} save={setRemindersAction} />;
 }
 
 function Switch({ on, label, save }: { on: boolean; label: string; save: (on: boolean) => Promise<{ error?: string }> }) {

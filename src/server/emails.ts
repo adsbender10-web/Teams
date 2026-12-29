@@ -131,6 +131,8 @@ export async function emailInvite(viewer: Viewer, token: string, url: string): P
   if (!invite || invite.orgId !== viewer.orgId || !mailReady() || !canReach(invite.email)) return {};
   const [subject, intro, label] = invite.returning
     ? ["Choose a new password for 7DOT Teams", "Use this link to choose a new password. If you didn’t expect it, you can ignore this email.", "Choose a password"]
+    : invite.lead
+      ? [`${viewer.name} sent you a quotation`, `It’s from ${invite.orgName}. Choose a password to read it, then accept or decline it there.`, "Read the quotation"]
     : invite.role === "client"
       ? [`${viewer.name} invited you to your ${invite.orgName} workspace`, "Send files, say what you need and see how your project is going, all in one place.", "Open my workspace"]
       : [`${viewer.name} invited you to ${invite.orgName}`, "Choose a password to open your account.", "Open my account"];

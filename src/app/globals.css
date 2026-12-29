@@ -40,4 +40,8 @@
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise 160ms ease-out; }
 }
+@page { size: A4; margin: 14mm; }
+@media print {
+  html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }

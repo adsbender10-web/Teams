@@ -17,6 +17,7 @@ export function News() {
 
   useEffect(() => {
     let stopped = false;
+    let stale = false;
     const look = async () => {
       if (stopped || document.hidden) return;
       const response = await fetch("/api/news", { cache: "no-store" }).catch(() => null);
@@ -24,10 +25,11 @@ export function News() {
       if (response.status === 401) { stopped = true; return; }
       if (!response.ok) return;
       const next = (await response.json()) as Item[];
-      const fresh = next.some((n) => !seen.current.has(n.id));
+      if (next.some((n) => !seen.current.has(n.id))) stale = true;
       for (const n of next) seen.current.add(n.id);
       setItems(next);
-      if (fresh) router.refresh(); // The inbox count and the clock have changed too.
+      // The inbox count and the clock have changed too. An open window may hold something shown only once, so that comes first.
+      if (stale && !document.querySelector("dialog[open]")) { stale = false; router.refresh(); }
     };
     void look();
     const timer = setInterval(look, EVERY);

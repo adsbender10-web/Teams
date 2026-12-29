@@ -18,6 +18,8 @@ export function ActionForm({ action, children, className, resetOnDone, linkFor }
   const [result, setResult] = useState<Result>({});
   const close = useContext(CloseContext);
   const router = useRouter();
+  const problem = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { problem.current?.scrollIntoView({ block: "nearest" }); }, [result]); // In a long form it could be out of sight.
 
   if (result.link) return <InviteLink link={result.link} name={linkFor} goTo={result.goTo} emailed={result.emailed} notEmailed={result.notEmailed} />;
 
@@ -45,7 +47,7 @@ export function ActionForm({ action, children, className, resetOnDone, linkFor }
     >
       <PendingContext value={pending}>
         {children}
-        {result.error && <p role="alert" className="mt-3 text-alert">{result.error}</p>}
+        {result.error && <p ref={problem} role="alert" className="mt-3 scroll-m-8 text-alert">{result.error}</p>}
       </PendingContext>
     </form>
   );
@@ -115,6 +117,13 @@ export function CopyButton({ text, children, look = "plain" }: { text: string; c
 
 function InviteLink({ link, name, goTo, emailed, notEmailed }: { link: string; name?: string; goTo?: string; emailed?: string; notEmailed?: string }) {
   const close = useContext(CloseContext);
+  const router = useRouter();
+  // Whatever changed shows once this is closed. The wait tells a real goodbye from React's practice run in development.
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; setTimeout(() => { if (!here.current) router.refresh(); }); };
+  }, [router]);
   return (
     <div>
       {emailed && <p className="mb-3 font-medium">We emailed this link to {emailed}.</p>}
@@ -130,16 +139,16 @@ function InviteLink({ link, name, goTo, emailed, notEmailed }: { link: string; n
 }
 
 /** A question before something that is hard to undo. */
-export function Confirm({ trigger, title, message, confirm, action, values, look = "quiet", className, label }: {
+export function Confirm({ trigger, title, message, confirm, action, values, look = "quiet", confirmLook = "danger", className, label }: {
   trigger: ReactNode; title: string; message: string; confirm: string; action: (form: FormData) => Promise<Result>;
-  values: Record<string, string>; look?: Look; className?: string; label?: string;
+  values: Record<string, string>; look?: Look; confirmLook?: Look; className?: string; label?: string;
 }) {
   return (
     <DialogButton trigger={trigger} title={title} look={look} className={className} label={label}>
       <ActionForm action={action}>
         <p className="text-soft">{message}</p>
         {Object.entries(values).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
-        <div className="mt-6 flex justify-end gap-2"><Cancel /><Submit look="danger">{confirm}</Submit></div>
+        <div className="mt-6 flex justify-end gap-2"><Cancel /><Submit look={confirmLook}>{confirm}</Submit></div>
       </ActionForm>
     </DialogButton>
   );

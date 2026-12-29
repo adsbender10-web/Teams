@@ -1,4 +1,5 @@
 import { Video } from "lucide-react";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { StagePicker } from "@/components/controls";
 import { Tabs } from "@/components/tabs";
@@ -10,8 +11,10 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const viewer = await requireTeam();
   const { workspace: w, can } = await requireSection(viewer, (await params).id);
   const owner = viewer.role === "owner";
+  if (w.lead) redirect("/billing/leads"); // Not a client yet, so there is no workspace to show.
   const tabs = SECTIONS.filter((s) => can[s]).map((s) => ({ href: `/w/${w.id}/${s}`, label: SECTION_LABEL[s] }));
   if (owner || tabs.length) tabs.push({ href: `/w/${w.id}/activity`, label: "Activity" });
+  if (owner) tabs.push({ href: `/w/${w.id}/billing`, label: "Billing" });
   if (owner) tabs.push({ href: `/w/${w.id}/people`, label: "People" });
   return (
     <div style={clientColour(w.colour)} className="flex min-h-dvh flex-col xl:h-dvh">

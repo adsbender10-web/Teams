@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
-import { invites, organisations, sessions, signInAttempts, users } from "@/db/schema";
+import { clientLogins, invites, organisations, sessions, signInAttempts, users, workspaces } from "@/db/schema";
 import { NotFoundError, UserError } from "./errors";
 import { hashPassword, hashToken, newToken, verifyPassword } from "./passwords";
 
@@ -121,7 +121,9 @@ export async function createReset(email: string): Promise<{ token: string; email
 export async function readInvite(token: string) {
   const db = await getDb();
   const [row] = await db
-    .select({ userId: users.id, name: users.name, email: users.email, role: users.role, orgId: users.orgId, orgName: organisations.name, returning: sql<boolean>`${users.passwordHash} is not null` })
+    .select({ userId: users.id, name: users.name, email: users.email, role: users.role, orgId: users.orgId, orgName: organisations.name, returning: sql<boolean>`${users.passwordHash} is not null`,
+      /** They were sent a quotation and aren’t a client yet. */
+      lead: sql<boolean>`exists (select 1 from ${clientLogins} l join ${workspaces} w on w.id = l.workspace_id where l.user_id = ${users.id} and w.lead)` })
     .from(invites)
     .innerJoin(users, eq(users.id, invites.userId))
     .innerJoin(organisations, eq(organisations.id, users.orgId))

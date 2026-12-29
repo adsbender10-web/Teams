@@ -140,7 +140,7 @@ export async function finishHandover(viewer: Viewer, password: unknown, input: u
     if (!next || next.role !== "member" || next.disabledAt || !next.passwordHash) throw new UserError(CHANGED);
 
     // Locked, so nobody can start another vault for the old owner while this runs.
-    const all = await tx.select({ id: workspaces.id, archivedAt: workspaces.archivedAt }).from(workspaces).where(eq(workspaces.orgId, viewer.orgId)).orderBy(workspaces.id).for("update");
+    const all = await tx.select({ id: workspaces.id, archivedAt: workspaces.archivedAt, lead: workspaces.lead }).from(workspaces).where(eq(workspaces.orgId, viewer.orgId)).orderBy(workspaces.id).for("update");
     await tx.select({ id: members.userId }).from(members).where(eq(members.userId, next.id)).orderBy(members.workspaceId).for("update");
     const keys = await tx.select().from(vaultKeys).where(inArray(vaultKeys.userId, [viewer.id, next.id])).orderBy(vaultKeys.userId).for("update");
     const withVault = keys.some((k) => k.userId === viewer.id);
@@ -166,7 +166,7 @@ export async function finishHandover(viewer: Viewer, password: unknown, input: u
     await tx.update(users).set({ role: "owner" }).where(eq(users.id, next.id));
 
     // The old owner keeps working on every client as a team member. Letting them back into a vault is up to the new owner.
-    const live = all.filter((w) => !w.archivedAt);
+    const live = all.filter((w) => !w.archivedAt && !w.lead);
     if (live.length) await tx.insert(members).values(live.map((w) => ({ workspaceId: w.id, userId: viewer.id, tasks: true, documents: true, details: true, vault: false }))).onConflictDoNothing();
     await tx.delete(vaultAccess).where(eq(vaultAccess.userId, viewer.id));
     await tx.update(vaultKeys).set({ recovery: null }).where(eq(vaultKeys.userId, viewer.id));

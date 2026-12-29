@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock as ClockIcon, Inbox, Menu, Search, SquareCheck, Users, X } from "lucide-react";
+import { CalendarDays, Clock as ClockIcon, Inbox, Menu, ReceiptIndianRupee, Search, SquareCheck, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -24,17 +24,17 @@ export function Sidebar({ owner, name, job, unread, clock, asOf, clients }: Prop
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const links = [
+  const links: { href: string; label: string; icon: typeof Inbox; count?: number; within?: boolean }[] = [
     { href: "/week", label: owner ? "This week" : "My week", icon: CalendarDays },
     { href: "/tasks", label: owner ? "Tasks" : "My tasks", icon: SquareCheck },
     { href: "/attendance", label: owner ? "Attendance" : "My attendance", icon: ClockIcon },
     { href: "/inbox", label: "Inbox", icon: Inbox, count: unread },
-    ...(owner ? [{ href: "/team", label: "Team", icon: Users }] : []),
+    ...(owner ? [{ href: "/billing", label: "Billing", icon: ReceiptIndianRupee, within: true }, { href: "/team", label: "Team", icon: Users }] : []),
   ];
   const item = (active: boolean) => cx("flex min-h-9 items-center gap-3 rounded-md px-2.5 py-1.5 transition-colors", active ? "bg-pine-2 text-white" : "text-[#c5d5ce] hover:bg-pine-2/60 hover:text-white");
 
   return (
-    <div className="on-dark bg-pine text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+    <div className="on-dark bg-pine text-white print:hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
       <div className="flex h-14 items-center justify-between px-4 lg:h-auto lg:px-5 lg:pt-6 lg:pb-5">
         <Link href="/week" className="rounded-sm"><Logo className="h-5.5" /></Link>
         <Link href="/search" aria-label="Search" className="ml-auto rounded-md p-2 lg:hidden"><Search /></Link>
@@ -47,9 +47,9 @@ export function Sidebar({ owner, name, job, unread, clock, asOf, clients }: Prop
       <nav id="menu" aria-label="Main" className={cx("flex-col px-3 pb-4 lg:flex lg:min-h-0 lg:flex-1", open ? "fixed inset-x-0 top-14 bottom-0 z-30 flex bg-pine" : "hidden")}>
         <SearchBox dark className="mb-3 hidden lg:block" />
         <ul className="space-y-0.5">
-          {links.map(({ href, label, icon: Icon, count }) => (
+          {links.map(({ href, label, icon: Icon, count, within }) => (
             <li key={href}>
-              <Link href={href} aria-current={path === href ? "page" : undefined} className={item(path === href)}>
+              <Link href={href} aria-current={path === href ? "page" : undefined} className={item(path === href || Boolean(within && path.startsWith(`${href}/`)))}>
                 <Icon className="size-[1.125rem]" />{label}
                 {!!count && <span className="ml-auto font-medium text-marigold"><span aria-hidden="true">{count}</span><span className="sr-only">, {count} new</span></span>}
               </Link>

@@ -6,9 +6,11 @@ import { setWaitingAction } from "@/app/actions";
 import { TaskCheck } from "@/components/controls";
 import { ActionForm, DialogButton, Submit } from "@/components/forms";
 import { Avatar, button, clientColour, cx, Dot, Empty } from "@/components/ui";
+import { money as inRupees } from "@/lib/billing";
 import { clock, dayIn, dayNumber, daysBetween, longDate, shortDate, weekday, weekOf, weekRange } from "@/lib/dates";
 import { count, STAGE_LABEL } from "@/lib/labels";
 import type { Viewer } from "@/server/accounts";
+import { listBills, owed } from "@/server/billing";
 import { unplanned } from "@/server/requirements";
 import { requireTeam } from "@/server/session";
 import { tasksBetween, type Task } from "@/server/tasks";
@@ -49,7 +51,8 @@ function DayDot({ tasks, day, client }: { tasks: Task[]; day: string; client: st
 }
 
 async function OwnerWeek({ viewer, today, week, clients, tasks }: Props) {
-  const requests = await unplanned(viewer);
+  const [requests, bills] = await Promise.all([unplanned(viewer), listBills(viewer)]);
+  const money = owed(bills);
   const waiting = clients.filter((c) => c.waitingFor);
   const calls = clients.flatMap((c) => { const call = upcomingCall(c); return call && dayIn(viewer.timezone, call.at) === today ? [{ ...call, client: c }] : []; }).sort((a, b) => a.at.getTime() - b.at.getTime());
   const due = tasks.filter((t) => t.dueOn! < today ? isOpen(t) : t.dueOn === today);
@@ -145,6 +148,17 @@ async function OwnerWeek({ viewer, today, week, clients, tasks }: Props) {
             </li>
           ))}
         </ul>
+        {bills.length > 0 && (
+          <section className="mt-8">
+            <h2 className="mb-2 text-lg">Money</h2>
+            <dl className="space-y-1">
+              <div className="flex justify-between gap-4"><dt className="text-soft">Still to come in</dt><dd className="font-medium">{inRupees(money.due.amount)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-soft">Overdue</dt><dd className={cx("font-medium", money.overdue.count > 0 && "text-alert")}>{inRupees(money.overdue.amount)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-soft">Quotations waiting</dt><dd className="font-medium">{inRupees(money.waiting.amount)}</dd></div>
+            </dl>
+            <Link href="/billing" className={button("quiet", "mt-1 -ml-3")}>Open billing</Link>
+          </section>
+        )}
         <h2 className="mt-8 mb-2 text-lg">Calls today</h2>
         {!calls.length && <p className="text-soft">No calls today.</p>}
         <ul className="space-y-3">

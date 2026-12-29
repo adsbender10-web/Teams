@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
+import type { Buyer, Kind, Line, Method, Saved, Seller } from "@/lib/billing";
 import {
-  bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
+  bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -96,6 +97,8 @@ export const workspaces = pgTable("workspaces", {
   nextCallAt: at("next_call_at"),
   /** How much this client's files may take, all versions together. */
   storageLimitMb: integer("storage_limit_mb").notNull().default(250),
+  /** Someone with a quotation who isn't a client yet. They see their quotations and nothing else, and the team doesn't see them at all. */
+  lead: boolean("lead").notNull().default(false),
   archivedAt: at("archived_at"),
   createdAt: createdAt(),
 }, (t) => [index("workspaces_org").on(t.orgId)]);
@@ -296,8 +299,8 @@ export const activity = pgTable("activity", {
   id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
   actorId: uuid("actor_id").notNull().references(() => users.id),
-  /** Which switch someone needs to see it. "people" is for the owner only. */
-  section: text("section", { enum: ["tasks", "documents", "details", "vault", "people"] }).notNull(),
+  /** Which switch someone needs to see it. "people" and "billing" are for the owner only. */
+  section: text("section", { enum: ["tasks", "documents", "details", "vault", "people", "billing"] }).notNull(),
   /** One of the kinds in src/lib/activity.ts. */
   kind: text("kind").notNull(),
   subject: text("subject"),
@@ -313,7 +316,7 @@ export const notices = pgTable("notices", {
   /** Empty for news about the team rather than a client. */
   workspaceId: uuid("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
   /** Which switch the person needs. If it is turned off later, the notice disappears too. */
-  section: text("section", { enum: ["tasks", "documents", "details", "vault", "attendance", "team"] }).notNull(),
+  section: text("section", { enum: ["tasks", "documents", "details", "vault", "attendance", "team", "billing"] }).notNull(),
   title: text("title").notNull(),
   detail: text("detail"),
   href: text("href").notNull(),
@@ -324,3 +327,100 @@ export const notices = pgTable("notices", {
   emailedAt: at("emailed_at"),
   createdAt: createdAt(),
 }, (t) => [index("notices_user").on(t.userId, t.createdAt), index("notices_to_email").on(t.createdAt).where(sql`${t.emailedAt} is null and ${t.readAt} is null`)]);
+
+/** What goes on the agency's quotations and invoices. Empty parts are asked for before the first one is sent. */
+export const billingSettings = pgTable("billing_settings", {
+  orgId: uuid("org_id").primaryKey().references(() => organisations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  address: text("address").notNull(),
+  /** The state is its first two digits. */
+  gstin: text("gstin").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  signatory: text("signatory"),
+  bankHolder: text("bank_holder"),
+  bankAccount: text("bank_account"),
+  bankIfsc: text("bank_ifsc"),
+  bankName: text("bank_name"),
+  upiId: text("upi_id"),
+  quotationPrefix: text("quotation_prefix").notNull().default("QUO"),
+  invoicePrefix: text("invoice_prefix").notNull().default("INV"),
+  /** Filled in on each new quotation and invoice. */
+  sac: text("sac"),
+  terms: text("terms"),
+  dueDays: integer("due_days").notNull().default(7),
+  reminders: boolean("reminders").notNull().default(true),
+});
+
+/** The last number given out in each series, such as "INV/26-27". Counted here, so numbers never repeat or skip. */
+export const billSeries = pgTable("bill_series", {
+  orgId: uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  series: text("series").notNull(),
+  last: integer("last").notNull(),
+}, (t) => [primaryKey({ columns: [t.orgId, t.series] })]);
+
+/** Who a client's invoices are made out to. */
+export const buyers = pgTable("buyers", {
+  workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  address: text("address").notNull(),
+  state: text("state").notNull(),
+  gstin: text("gstin"),
+});
+
+/** Quotations and invoices. Only a draft can change. Once sent, it keeps its number and its own copy of who it is from and to. */
+export const bills = pgTable("bills", {
+  id: id(),
+  orgId: uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+  kind: text("kind").$type<Kind>().notNull(),
+  status: text("status").$type<Saved>().notNull().default("draft"),
+  number: text("number"),
+  title: text("title").notNull(),
+  lines: jsonb("lines").$type<Line[]>().notNull(),
+  terms: text("terms"),
+  /** The last day to accept a quotation. An invoice counts `dueDays` from the day it is sent. */
+  validUntil: date("valid_until"),
+  dueDays: integer("due_days").notNull(),
+  issuedOn: date("issued_on"),
+  /** The last day to accept, or to pay. Set when it is sent. */
+  endsOn: date("ends_on"),
+  seller: jsonb("seller").$type<Seller>(),
+  buyer: jsonb("buyer").$type<Buyer>(),
+  /** In paise, worked out from the lines whenever they are saved. */
+  taxable: bigint("taxable", { mode: "number" }).notNull(),
+  tax: bigint("tax", { mode: "number" }).notNull(),
+  total: bigint("total", { mode: "number" }).notNull(),
+  /** The quotation an invoice was made from. */
+  quotationId: uuid("quotation_id"),
+  sentAt: at("sent_at"),
+  /** When the client first opened it. */
+  seenAt: at("seen_at"),
+  answeredAt: at("answered_at"),
+  answeredBy: uuid("answered_by").references(() => users.id),
+  /** Why it was declined, withdrawn or cancelled. */
+  reason: text("reason"),
+  /** How many payment reminders have gone out. */
+  reminded: integer("reminded").notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [
+  foreignKey({ columns: [t.quotationId], foreignColumns: [t.id] }),
+  index("bills_org").on(t.orgId, t.kind, t.createdAt),
+  index("bills_workspace").on(t.workspaceId),
+  uniqueIndex("bills_number").on(t.orgId, t.number),
+  /** Accepting twice can never make two invoices. */
+  uniqueIndex("bills_one_invoice").on(t.quotationId),
+  check("bills_sent_complete", sql`${t.status} = 'draft' or (${t.number} is not null and ${t.issuedOn} is not null and ${t.endsOn} is not null and ${t.seller} is not null and ${t.buyer} is not null)`),
+]);
+
+/** Money that came in for an invoice, as the owner noted it. */
+export const payments = pgTable("payments", {
+  id: id(),
+  billId: uuid("bill_id").notNull().references(() => bills.id),
+  amount: bigint("amount", { mode: "number" }).notNull(),
+  paidOn: date("paid_on").notNull(),
+  method: text("method").$type<Method>().notNull(),
+  reference: text("reference"),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [index("payments_bill").on(t.billId), check("payments_positive", sql`${t.amount} > 0`)]);
