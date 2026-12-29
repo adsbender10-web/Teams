@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   closeVaultAction, letInAction, saveRecoveryAction, saveVaultPasswordAction, setSwitchAction, setUpVaultAction, startAgainAction, startVaultAction, type Result,
 } from "@/app/actions";
-import { changePassword, changeRecoveryKey, makeKeys, MIN_VAULT_PASSWORD, newRecoveryKey, newWorkspaceKey, openItem, receiveKey, safetyCode, shareKey, unlock, WrongKey, type SealedKeys } from "@/lib/vault";
+import { ChangedKeys, changePassword, changeRecoveryKey, makeKeys, MIN_VAULT_PASSWORD, newRecoveryKey, newWorkspaceKey, openItem, receiveKey, safetyCode, shareKey, tooEasy, unlock, WrongKey, type SealedKeys } from "@/lib/vault";
 import { useRouter } from "next/navigation";
 import { ActionForm, Cancel, Confirm, CopyButton, DialogButton, PasswordField, Submit } from "./forms";
 import { Avatar, button, cx, Field, field } from "./ui";
@@ -20,12 +20,14 @@ type Props = {
   log: { id: string; itemId: string; label: string; who: string; when: string }[];
 };
 
+export const CHANGED_KEYS = "Stop here. Your password is right, but the keys stored for you aren’t the ones you made. Don’t add or open anything, and have someone check the stored data.";
 /** Runs something that needs the right password or key, and says so plainly when it isn't. */
 export async function trying(run: () => Promise<Result | void>, wrong: string): Promise<Result> {
   try {
     return (await run()) ?? {};
   } catch (error) {
     if (error instanceof WrongKey) return { error: wrong };
+    if (error instanceof ChangedKeys) return { error: CHANGED_KEYS };
     throw error;
   }
 }
@@ -33,6 +35,7 @@ export const text = (form: FormData, name: string) => String(form.get(name) ?? "
 export function newPassword(form: FormData): { password: string } | { error: string } {
   const password = text(form, "password");
   if (password.length < MIN_VAULT_PASSWORD) return { error: `Use at least ${MIN_VAULT_PASSWORD} characters.` };
+  if (tooEasy(password)) return { error: "That’s too easy to guess. Try four or five words that don’t belong together." };
   return password === text(form, "again") ? { password } : { error: "The two passwords don’t match." };
 }
 
@@ -47,7 +50,7 @@ export function Vault(props: Props) {
     if (boss) return <SetUpOwner me={me.id} />;
     return owner.publicKey ? <SetUp me={me.id} owner={owner.name} client={me.role === "client"} /> : <Notice title={`${owner.name} needs to set up the vault first`}>This is where logins and API keys will go, locked so that not even our server can read them. Until it’s ready, please don’t send passwords in documents or messages.</Notice>;
   }
-  if (session === "locked" || session.userId !== me.id) return <Unlock me={me.id} keys={keys} owner={owner.name} boss={boss} />;
+  if (session === "locked" || session.userId !== me.id || session.publicKey !== keys.publicKey) return <Unlock me={me.id} keys={keys} owner={owner.name} boss={boss} />;
   if (!sealedKey && (started || me.role === "member")) return <Waiting owner={owner.name} publicKey={keys.publicKey} />;
   return <Open {...props} keys={keys} privateKey={session.privateKey} />;
 }
@@ -76,7 +79,7 @@ export function NewPasswordFields({ label = "Vault password" }: { label?: string
 async function finishSetUp(me: string, password: string, recoveryKey?: string): Promise<Result> {
   const made = await makeKeys(me, password, recoveryKey);
   const result = await setUpVaultAction(made.keys);
-  if (!result.error) keepUnlocked(me, made.privateKey);
+  if (!result.error) keepUnlocked(me, made.keys.publicKey, made.privateKey);
   return result;
 }
 
@@ -143,7 +146,7 @@ function Unlock({ me, keys, owner, boss }: { me: string; keys: SealedKeys; owner
   return (
     <Notice title="The vault is locked">
       <p>Type your vault password to open it. It locks again when you reload, sign out or leave it for 15 minutes.</p>
-      <ActionForm className="mt-6 space-y-5 text-ink" action={(form) => trying(async () => keepUnlocked(me, await unlock(me, keys, { password: text(form, "vault-password") })), "That isn’t your vault password. It’s different from the one you sign in with.")}>
+      <ActionForm className="mt-6 space-y-5 text-ink" action={(form) => trying(async () => keepUnlocked(me, keys.publicKey, await unlock(me, keys, { password: text(form, "vault-password") })), "That isn’t your vault password. It’s different from the one you sign in with.")}>
         <PasswordField name="vault-password" label="Vault password" autoComplete="off" />
         <Submit busy="Unlocking…">Unlock</Submit>
       </ActionForm>
@@ -156,7 +159,7 @@ function Unlock({ me, keys, owner, boss }: { me: string; keys: SealedKeys; owner
               return trying(async () => {
                 const next = await changePassword(me, keys, { recoveryKey: text(form, "recovery") }, chosen.password);
                 const result = await saveVaultPasswordAction({ salt: next.salt, iterations: next.iterations, privateKey: next.privateKey });
-                if (!result.error) keepUnlocked(me, await unlock(me, next, chosen));
+                if (!result.error) keepUnlocked(me, next.publicKey, await unlock(me, next, chosen));
                 return result;
               }, "That recovery key doesn’t match. Check each group of characters.");
             }}>
@@ -224,7 +227,8 @@ function Open(props: Props & { keys: SealedKeys; privateKey: CryptoKey }) {
   async function start(): Promise<{ key: CryptoKey } | { error: string }> {
     const made = await newWorkspaceKey();
     const client = people.find((p) => p.role === "client" && p.publicKey);
-    const to = [{ id: owner.id, publicKey: owner.publicKey! }, ...(boss ? (client ? [{ id: client.id, publicKey: client.publicKey! }] : []) : [{ id: me.id, publicKey: keys.publicKey }])];
+    // Our own key is the one checked when the vault was unlocked.
+    const to = [{ id: owner.id, publicKey: boss ? keys.publicKey : owner.publicKey! }, ...(boss ? (client ? [{ id: client.id, publicKey: client.publicKey! }] : []) : [{ id: me.id, publicKey: keys.publicKey }])];
     const result = await startVaultAction(w.id, await Promise.all(to.map(async (p) => ({ userId: p.id, publicKey: p.publicKey, sealedKey: await shareKey(made, p.publicKey, w.id) }))));
     return result.error ? { error: result.error } : { key: made };
   }
@@ -387,7 +391,7 @@ function Checker({ check, onRight }: { check: (typed: string) => Promise<void>; 
   return (
     <form onSubmit={(event) => {
       event.preventDefault();
-      check(text(new FormData(event.currentTarget), "recovery")).then(onRight, () => setError("That doesn’t match. Check each group of characters."));
+      check(text(new FormData(event.currentTarget), "recovery")).then(onRight, (e) => setError(e instanceof ChangedKeys ? CHANGED_KEYS : "That doesn’t match. Check each group of characters."));
     }}>
       <Field label="Type the key from your saved copy" hint="It’s checked in this browser and not sent anywhere."><input name="recovery" required autoComplete="off" spellCheck={false} className={cx(field, "font-mono")} /></Field>
       {error && <p role="alert" className="mt-3 text-alert">{error}</p>}

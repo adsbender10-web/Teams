@@ -116,7 +116,8 @@ describe("the vault", () => {
     expect((await vaultPage(a.owner, ws)).exposed).toEqual([]);
     await setSwitch(a.owner, ws, a.ekansh.id, "vault", false);
     await hidden(openSecret(a.ekansh, ws, item));
-    expect((await vaultPage(a.owner, ws)).exposed).toEqual([{ itemId: item, name: "Ekansh" }]);
+    const marked = async () => (await vaultPage(a.owner, ws)).exposed.some((e) => e.itemId === item && e.name === "Ekansh");
+    expect(await marked()).toBe(true);
 
     // Switching it back on isn't enough. The owner has to share the key again.
     await setSwitch(a.owner, ws, a.ekansh.id, "vault", true);
@@ -128,9 +129,28 @@ describe("the vault", () => {
 
     const label = await sealItem(key, ws, item, "label", { name: "x", kind: "key" });
     await updateItem(a.owner, ws, item, label);
-    expect((await vaultPage(a.owner, ws)).exposed).toHaveLength(1);
+    expect(await marked()).toBe(true);
     await updateItem(a.owner, ws, item, label, await sealItem(key, ws, item, "secret", { value: "changed" }));
+    expect(await marked()).toBe(false);
+  });
+
+  it("also marks what someone saved or changed themselves, because they know it without opening it", async () => {
+    // Ekansh saved "Server settings" and is without access now.
+    const theirs = (await vaultPage(a.owner, ws)).items.find((i) => i.byId === a.ekansh.id)!.id;
+    expect((await vaultPage(a.owner, ws)).exposed).toEqual([{ itemId: theirs, name: "Ekansh" }]);
+    const label = await sealItem(key, ws, theirs, "label", { name: "Server settings", kind: "key" });
+    const secret = await sealItem(key, ws, theirs, "secret", { value: "new" });
+    await (await getDb()).execute(sql`update vault_items set changed_by = null`); // As on items from before this was written down.
+    expect((await vaultPage(a.owner, ws)).exposed).toEqual([{ itemId: theirs, name: "Ekansh" }]);
+    await updateItem(a.owner, ws, theirs, label, secret);
     expect((await vaultPage(a.owner, ws)).exposed).toEqual([]);
+
+    await setSwitch(a.owner, ws, a.ekansh.id, "vault", true);
+    await letIn(a.owner, ws, await share(a.ekansh, keys.ekansh));
+    await updateItem(a.ekansh, ws, theirs, label, secret);
+    await setSwitch(a.owner, ws, a.ekansh.id, "vault", false);
+    expect((await vaultPage(a.owner, ws)).exposed).toEqual([{ itemId: theirs, name: "Ekansh" }]);
+    await updateItem(a.owner, ws, theirs, label, secret);
   });
 
   it("stays shut for someone removed from the team and brought back", async () => {
@@ -161,9 +181,23 @@ describe("the vault", () => {
     await hidden(saveRecovery(a.ekansh, privateKey));
   });
 
+  it("tells people when their vault password or recovery key was replaced", async () => {
+    const told = async (who: Viewer) => (await inbox(who)).map((n) => n.title);
+    expect(await told(a.owner)).toContain("Your vault password was changed");
+    await saveRecovery(a.owner, keys.owner.keys.recovery);
+    expect(await told(a.owner)).toContain("Your vault’s recovery key was replaced");
+    expect(await told(a.ralvon.client)).toContain("Your vault password was removed, to start again");
+  });
+
   it("wipes a deleted secret but keeps its place in the log", async () => {
     await deleteItem(a.ralvon.client, ws, item);
     await hidden(openSecret(a.owner, ws, item));
+    // A change that was already on its way can't bring it back.
+    const second = await save(a.owner, "Old key");
+    const label = await sealItem(key, ws, second, "label", { name: "x", kind: "key" });
+    await Promise.allSettled([deleteItem(a.owner, ws, second), updateItem(a.owner, ws, second, label, await sealItem(key, ws, second, "secret", { value: "x" }))]);
+    const { rows } = await (await getDb()).execute(sql`select 1 from vault_items where deleted_at is not null and secret is not null`) as unknown as { rows: unknown[] };
+    expect(rows).toEqual([]);
     const seen = await vaultPage(a.owner, ws);
     expect(seen.items.some((i) => i.id === item)).toBe(false);
     expect(seen.log.some((l) => l.itemId === item)).toBe(true);

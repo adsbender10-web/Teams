@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  changePassword, changeRecoveryKey, makeKeys, newRecoveryKey, newWorkspaceKey, openItem, receiveKey, safetyCode, sealItem, shareKey, unlock, WrongKey,
+  ChangedKeys, changePassword, changeRecoveryKey, makeKeys, newRecoveryKey, newWorkspaceKey, openItem, receiveKey, safetyCode, sealItem, shareKey, tooEasy, unlock, WrongKey,
 } from "@/lib/vault";
 
 const PASSWORD = "correct horse battery";
@@ -22,6 +22,15 @@ describe("vault password", () => {
     await wrong(unlock("atul", { ...atul.keys, privateKey: tamper(atul.keys.privateKey) }, { password: PASSWORD }));
   });
   it("refuses a setting made weaker behind our back", () => wrong(unlock("atul", { ...atul.keys, iterations: 1000 }, { password: PASSWORD })));
+  it("notices when someone put another public key in its place", async () => {
+    const swapped = { ...atul.keys, publicKey: ekansh.keys.publicKey };
+    for (const proof of [{ password: PASSWORD }, { recoveryKey: recovery }]) await expect(unlock("atul", swapped, proof)).rejects.toBeInstanceOf(ChangedKeys);
+    await expect(changePassword("atul", swapped, { password: PASSWORD }, "a brand new password")).rejects.toBeInstanceOf(ChangedKeys);
+  });
+  it("can't be one that is guessed first", () => {
+    for (const easy of ["password1234", "Password@2026", "123456789012", "qwerty123456", "aaaaaaaaaaaa", "abababababab", "welcome12345", "7dotteams2026", "P@ssw0rd!!!!"]) expect(tooEasy(easy), easy).toBe(true);
+    for (const fine of [PASSWORD, "only my browser knows", "mango-river-42-tiles", "Xk9#vT2$qLm8", "मेरा गुप्त शब्द है"]) expect(tooEasy(fine), fine).toBe(false);
+  });
   it("gives a private key that can't be copied out of the browser", async () => {
     const key = await unlock("atul", atul.keys, { password: PASSWORD });
     expect(key.extractable).toBe(false);
@@ -85,7 +94,7 @@ describe("workspace key and items", () => {
   });
   it("gives each public key its own steady code", async () => {
     const code = await safetyCode(atul.keys.publicKey);
-    expect(code).toMatch(/^\d{4} \d{4} \d{4} \d{4}$/);
+    expect(code).toMatch(/^(\d{4} ){5}\d{4}$/);
     expect(await safetyCode(atul.keys.publicKey)).toBe(code);
     expect(await safetyCode(ekansh.keys.publicKey)).not.toBe(code);
   });

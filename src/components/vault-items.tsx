@@ -114,7 +114,7 @@ export function SecretRow({ item, name, workspaceId, vaultKey }: { item: VaultIt
         </button>
       </div>
       {error && <p role="alert" className="mt-2 text-alert">{error}</p>}
-      {item.seenBy.length > 0 && <p className="mt-2 text-alert sm:ml-[1.875rem]">{item.seenBy.join(" and ")} opened this and no longer {item.seenBy.length === 1 ? "has" : "have"} access. Change it where it’s used, then update it here.</p>}
+      {item.seenBy.length > 0 && <p className="mt-2 text-alert sm:ml-[1.875rem]">{item.seenBy.join(" and ")} {item.seenBy.length === 1 ? "knows this and no longer has" : "know this and no longer have"} access. Change it where it’s used, then update it here.</p>}
       {secret && (
         <div className="mt-3 rounded-md bg-white p-3">
           {secret.username && <Line label="Email or username" value={secret.username} />}

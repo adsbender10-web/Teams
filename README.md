@@ -62,12 +62,18 @@ Logins, API keys and text such as settings files. Each one is encrypted in the b
 
 - **Vault password.** Everyone who uses the vault chooses one, separate from their sign-in password, because the server sees the sign-in password. It never leaves the browser.
 - **The owner goes first.** They get a recovery key once, at setup. If they lose both it and their vault password, **nobody can open the vaults through their account again, and there is no reset.**
-- **Letting someone in** takes two steps: switch on Vault for them, then approve them on the client's Vault page once they have chosen a vault password. Compare the security code with them on a call first. It proves the request is really theirs.
+- **Letting someone in** takes two steps: switch on Vault for them, then approve them on the client's Vault page once they have chosen a vault password. Compare the security code with them on a call first. It proves the request is really theirs. The browser only shows someone's own code after checking it against their unlocked private key.
 - **Someone who forgets their vault password** (not the owner) can start again, and the owner lets them back in.
 - **Opening a secret is always recorded.** The server hands over one encrypted secret at a time and notes who asked. The owner sees the list.
-- **After removing someone**, anything they opened is marked until it is changed. Changing it at the source is what really protects it.
+- **After removing someone**, anything they opened, saved or changed is marked until the secret itself is changed. Changing it at the source is what really protects it.
 
-What it does not protect against: someone who takes over the server and changes the website's code, a device with a virus on it, or a person who was let in keeping a copy. A removed person can no longer get anything from the server, but the vault's key itself is not replaced.
+- **Replacing a vault password or recovery key** always tells the person, in the app and by email, in case someone else is using their account.
+
+What it does not protect against:
+
+- Someone who takes over the server and changes the website's code, or who can write to the database. Reading a copy of the database gives them nothing readable, but with write access they could delete items, or swap a vault's key so that secrets added later are sealed for them.
+- Someone signed in as another person. They can't read anything without the vault password, but they could delete items or replace that person's vault password.
+- A device with a virus on it, or a person who was let in keeping a copy. A removed person can no longer get anything from the server, but the vault's key itself is not replaced.
 
 Only the vault is encrypted this way. Don't put secrets in documents, requirements, tasks or comments.
 

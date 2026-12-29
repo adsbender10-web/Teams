@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, type Db, type Tx } from "@/db";
-import { clientLogins, members, users, vaultAccess, vaultItems, vaultKeys, vaultOpenings, workspaces } from "@/db/schema";
+import { clientLogins, members, notices, users, vaultAccess, vaultItems, vaultKeys, vaultOpenings, workspaces } from "@/db/schema";
 import type { SealedKeys } from "@/lib/vault";
 import type { Viewer } from "./accounts";
 import { open, ownerOnly } from "./access";
@@ -78,14 +78,15 @@ const openings = async (workspaceId: string) => (await getDb())
   .from(vaultOpenings).innerJoin(vaultItems, eq(vaultItems.id, vaultOpenings.itemId)).innerJoin(users, eq(users.id, vaultOpenings.userId))
   .where(eq(vaultItems.workspaceId, workspaceId)).orderBy(desc(vaultOpenings.at)).limit(200);
 
-/** Secrets seen by someone on the team who has since lost access. They stay listed until the secret itself is changed. */
+/** Secrets that someone on the team opened, saved or changed before losing access. They stay listed until the secret itself is changed. */
 async function exposed(workspaceId: string): Promise<{ itemId: string; name: string }[]> {
   const db = await getDb();
-  return db.selectDistinct({ itemId: vaultItems.id, name: users.name }).from(vaultOpenings)
-    .innerJoin(vaultItems, and(eq(vaultItems.id, vaultOpenings.itemId), gt(vaultOpenings.at, vaultItems.changedAt)))
-    .innerJoin(users, and(eq(users.id, vaultOpenings.userId), eq(users.role, "member")))
+  const opened = db.select({ id: vaultOpenings.id }).from(vaultOpenings)
+    .where(and(eq(vaultOpenings.itemId, vaultItems.id), eq(vaultOpenings.userId, users.id), gt(vaultOpenings.at, vaultItems.changedAt)));
+  return db.select({ itemId: vaultItems.id, name: users.name }).from(vaultItems)
+    .innerJoin(users, and(eq(users.role, "member"), or(sql`${users.id} = coalesce(${vaultItems.changedBy}, ${vaultItems.createdBy})`, exists(opened))))
     .leftJoin(members, and(eq(members.userId, users.id), eq(members.workspaceId, workspaceId), eq(members.vault, true)))
-    .where(and(eq(vaultItems.workspaceId, workspaceId), isNull(vaultItems.deletedAt), isNull(members.userId)));
+    .where(and(eq(vaultItems.workspaceId, workspaceId), isNull(vaultItems.deletedAt), isNull(members.userId))).orderBy(asc(users.name));
 }
 
 /** First time only. The owner goes first, because everyone else's vaults are shared with them. */
@@ -110,15 +111,22 @@ export async function setUpVault(viewer: Viewer, input: unknown): Promise<void> 
   }
 }
 
-async function changeKeys(viewer: Viewer, values: Partial<typeof vaultKeys.$inferInsert>) {
+/** Someone else using their account can't open anything, but could do this. So they hear about it, by email too. */
+const warn = (db: Db | Tx, viewer: Viewer, title: string) => db.insert(notices).values({
+  userId: viewer.id, section: "team", title, href: viewer.role === "client" ? "/home/settings" : "/settings",
+  detail: "If that wasn’t you, sign out and choose “Forgot your password?” right away. A new password signs everyone else out of your account.",
+});
+
+async function changeKeys(viewer: Viewer, values: Partial<typeof vaultKeys.$inferInsert>, title: string) {
   const db = await getDb();
   const changed = await db.update(vaultKeys).set(values).where(eq(vaultKeys.userId, viewer.id)).returning();
   if (!changed.length) throw new NotFoundError();
+  await warn(db, viewer, title);
 }
-export const saveVaultPassword = (viewer: Viewer, input: unknown) => changeKeys(viewer, parse(vaultPasswordInput, input));
+export const saveVaultPassword = async (viewer: Viewer, input: unknown) => changeKeys(viewer, parse(vaultPasswordInput, input), "Your vault password was changed");
 export async function saveRecovery(viewer: Viewer, input: unknown): Promise<void> {
   ownerOnly(viewer);
-  await changeKeys(viewer, { recovery: parse(vaultRecoveryInput, input) });
+  await changeKeys(viewer, { recovery: parse(vaultRecoveryInput, input) }, "Your vault’s recovery key was replaced");
 }
 
 /** For someone who forgot their vault password. The owner has to let them in again, everywhere. */
@@ -126,8 +134,9 @@ export async function startAgain(viewer: Viewer): Promise<void> {
   if (viewer.role === "owner") throw new NotFoundError();
   const db = await getDb();
   await db.transaction(async (tx) => {
-    await tx.delete(vaultKeys).where(eq(vaultKeys.userId, viewer.id));
+    const gone = await tx.delete(vaultKeys).where(eq(vaultKeys.userId, viewer.id)).returning({ id: vaultKeys.userId });
     await tx.delete(vaultAccess).where(eq(vaultAccess.userId, viewer.id));
+    if (gone.length) await warn(tx, viewer, "Your vault password was removed, to start again");
   });
 }
 
@@ -188,7 +197,7 @@ export async function addItem(viewer: Viewer, workspaceId: string, input: unknow
   const item = parse(vaultItemInput, input);
   const db = await getDb();
   await mustHaveKey(db, viewer, workspaceId);
-  const added = await db.insert(vaultItems).values({ ...item, workspaceId, createdBy: viewer.id }).onConflictDoNothing().returning();
+  const added = await db.insert(vaultItems).values({ ...item, workspaceId, createdBy: viewer.id, changedBy: viewer.id }).onConflictDoNothing().returning();
   if (!added.length) throw new UserError("That didn’t save. Try again.");
   await record(db, viewer, workspaceId, "vault.added"); // Its name is sealed, so there is nothing more to write down.
   await notify(viewer, { workspaceId, section: "vault", title: `${viewer.role === "client" ? workspace.name : viewer.name} added something to the vault`, href: `/w/${workspaceId}/vault` }, "everyone");
@@ -216,8 +225,11 @@ export async function openSecret(viewer: Viewer, workspaceId: string, itemId: st
 export async function updateItem(viewer: Viewer, workspaceId: string, itemId: string, label: unknown, secret?: unknown): Promise<void> {
   const item = await findItem(viewer, workspaceId, itemId, true);
   const db = await getDb();
-  await db.update(vaultItems).set({ label: parse(vaultLabelInput, label), ...(secret === undefined ? {} : { secret: parse(vaultSecretInput, secret), changedAt: new Date() }) })
-    .where(eq(vaultItems.id, item.id));
+  const changed = await db.update(vaultItems)
+    // The database's own clock, the same one that times the openings this is compared with.
+    .set({ label: parse(vaultLabelInput, label), ...(secret === undefined ? {} : { secret: parse(vaultSecretInput, secret), changedAt: sql`now()`, changedBy: viewer.id }) })
+    .where(and(eq(vaultItems.id, item.id), isNull(vaultItems.deletedAt))).returning({ id: vaultItems.id }); // Deleted meanwhile stays deleted.
+  if (!changed.length) throw new NotFoundError();
   await record(db, viewer, workspaceId, "vault.changed");
 }
 

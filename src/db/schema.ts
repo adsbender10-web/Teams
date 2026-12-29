@@ -220,7 +220,9 @@ export const vaultItems = pgTable("vault_items", {
   secret: text("secret"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: createdAt(),
+  /** When the secret itself last changed, and by whom. They know it without ever opening it. Empty on older items: whoever saved it. */
   changedAt: at("changed_at").notNull().defaultNow(),
+  changedBy: uuid("changed_by").references(() => users.id),
   deletedAt: at("deleted_at"),
 }, (t) => [index("vault_items_workspace").on(t.workspaceId)]);
 

@@ -3,6 +3,7 @@
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { signOutAction } from "@/app/actions";
+import { lock } from "./vault-session";
 
 /** Loads the sign-in page from scratch, so nothing this person saw stays in the tab for the next one. */
 export function SignOut({ className }: { className: string }) {
@@ -12,6 +13,7 @@ export function SignOut({ className }: { className: string }) {
     <button type="button" disabled={state === "busy"} aria-label={label} title={label} className={className}
       onClick={async () => {
         setState("busy");
+        lock();
         try {
           await signOutAction();
           window.location.replace("/sign-in");

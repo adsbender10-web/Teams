@@ -19,6 +19,15 @@ const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // No I, L, O or U, which a
 
 /** The password, recovery key or data didn't match. Nothing more is known, and nothing more should be said. */
 export class WrongKey extends Error {}
+/** The password was right, but the public key stored beside the private one isn't its other half. Someone changed it. */
+export class ChangedKeys extends Error {}
+
+const GUESSED_FIRST = /p[a@4][s$5]{2}w[o0]rd|qwerty(uiop)?|asdfgh|zxcvbn|letmein|welcome|admin|secret|vault|7dot|teams?|(19|20)\d\d|0?123456789?0?|987654321|12345|abcdef/g;
+/** The password is all that protects a stolen copy of the database, so what every guessing program tries first won't do. */
+export function tooEasy(password: string): boolean {
+  const rest = password.normalize("NFKC").toLowerCase().replace(GUESSED_FIRST, "");
+  return new Set(rest).size < 6;
+}
 
 const encode = (text: string): Bytes => new TextEncoder().encode(text);
 const random = (length: number): Bytes => crypto.getRandomValues(new Uint8Array(length));
@@ -95,8 +104,17 @@ export async function makeKeys(userId: string, password: string, recoveryKey?: s
   return { keys, privateKey: await privateKeyFrom(data) };
 }
 
+/** Works out the public half again, so a swapped one can't end up in someone's security code or get a vault sealed for a stranger. */
+async function mustMatch(data: Bytes, publicKey: string): Promise<Bytes> {
+  const { kty, n, e } = await crypto.subtle.exportKey("jwk", await crypto.subtle.importKey("pkcs8", data, RSA, true, ["decrypt"]));
+  const half = await crypto.subtle.importKey("jwk", { kty, n, e }, RSA, true, ["encrypt"]);
+  if (toText(await crypto.subtle.exportKey("spki", half)) !== publicKey) throw new ChangedKeys();
+  return data;
+}
+
 type Proof = { password: string } | { recoveryKey: string };
-async function readPrivateKey(userId: string, keys: SealedKeys, proof: Proof): Promise<Bytes> {
+const readPrivateKey = async (userId: string, keys: SealedKeys, proof: Proof) => mustMatch(await unsealPrivateKey(userId, keys, proof), keys.publicKey);
+async function unsealPrivateKey(userId: string, keys: SealedKeys, proof: Proof): Promise<Bytes> {
   if ("password" in proof) return unseal(await keyFromPassword(proof.password, keys.salt, keys.iterations), keys.privateKey, passwordSeal(userId));
   if (!keys.recovery) throw new WrongKey();
   return unseal(await keyFromRecovery(proof.recoveryKey), keys.recovery, recoverySeal(userId));
@@ -114,10 +132,10 @@ export async function changeRecoveryKey(userId: string, keys: SealedKeys, proof:
   return { ...keys, recovery: await seal(await keyFromRecovery(recoveryKey), await readPrivateKey(userId, keys, proof), recoverySeal(userId)) };
 }
 
-/** A short code for a public key, to compare over a call: proof that a key really is that person's. */
+/** A code for a public key, to compare over a call: proof that a key really is that person's. Long enough that nobody can search for a key with the same one. */
 export async function safetyCode(publicKey: string): Promise<string> {
   const hash = new DataView(await crypto.subtle.digest("SHA-256", toBytes(publicKey)));
-  return [0, 4, 8, 12].map((at) => String(hash.getUint32(at) % 10_000).padStart(4, "0")).join(" ");
+  return [0, 4, 8, 12, 16, 20].map((at) => String(hash.getUint32(at) % 10_000).padStart(4, "0")).join(" ");
 }
 
 export const newWorkspaceKey = () => crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);

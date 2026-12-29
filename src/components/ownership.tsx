@@ -108,10 +108,11 @@ function Finish({ me, agency, offer, keys, vaults }: OwnerProps & { offer: NonNu
 
   if (withVaults && session === "loading") return null;
   if (withVaults && session === "unsupported") return <Page title={`Make ${name} the owner`}><p className="text-soft">Open this site at an address that starts with https://, in an up-to-date browser. Without that, this browser can’t pass on the vaults.</p></Page>;
+  // The form starts over if their key changes, because the ticked box was about the old code.
   return (
     <Page title={`Make ${name} the owner`}>
       <p className="text-soft">{name} accepted. When you confirm, {name} owns {agency} and you become a team member, straight away. Only {name} can undo it.</p>
-      <ActionForm action={finish} className="mt-7 space-y-7">
+      <ActionForm key={publicKey} action={finish} className="mt-7 space-y-7">
         {withVaults && (
           <section>
             <h2 className="text-lg">Check it’s really them</h2>
@@ -137,7 +138,7 @@ type MemberProps = { me: string; agency: string; owner: string; withVault: boole
 
 /** The side of the person who was asked. */
 export function AcceptOwnership({ me, agency, owner, withVault, ready, keys }: MemberProps) {
-  if (ready) return <Accepted owner={owner} publicKey={withVault ? keys!.publicKey : null} />;
+  if (ready) return <Accepted me={me} owner={owner} keys={withVault ? keys : null} />;
   return (
     <Page title={`Become the owner of ${agency}?`}>
       <p className="text-soft">{owner} wants to hand {agency} over to you.</p>
@@ -154,12 +155,21 @@ export function AcceptOwnership({ me, agency, owner, withVault, ready, keys }: M
 }
 const SayNo = ({ owner }: { owner: string }) => <Confirm trigger="Say no" look="plain" title="Say no to this?" message={`${owner} stays the owner and will be told. Nothing else changes.`} confirm="Say no" action={async () => { const result = await cancelHandoverAction(); return result.error ? result : startOver(); }} values={{}} />;
 
-function Accepted({ owner, publicKey }: { owner: string; publicKey: string | null }) {
+function Accepted({ me, owner, keys }: { me: string; owner: string; keys: SealedKeys | null }) {
   useLookAgain();
+  const session = useVaultSession();
+  const checked = keys && typeof session === "object" && session.userId === me && session.publicKey === keys.publicKey;
   return (
     <Page title={`Waiting for ${owner}`}>
       <p className="text-soft">You accepted. {owner} has one last step, and then you’re the owner. You’ll get a message.</p>
-      {publicKey && <><p className="mt-5 text-soft">{owner} should call you and ask for this security code, to be sure it’s you:</p><Code publicKey={publicKey} className="mt-2 text-lg" /></>}
+      {keys && <p className="mt-5 text-soft">{owner} should call you and ask for your security code, to be sure it’s you{checked ? ":" : "."}</p>}
+      {checked && <Code publicKey={keys.publicKey} className="mt-2 text-lg" />}
+      {keys && session === "locked" && (
+        <ActionForm className="mt-5 space-y-5" action={(form) => trying(async () => keepUnlocked(me, keys.publicKey, await unlock(me, keys, { password: text(form, "vault-password") })), WRONG_VAULT_PASSWORD)}>
+          <PasswordField name="vault-password" label="Vault password" autoComplete="off" />
+          <Submit busy="Checking…">Show my security code</Submit>
+        </ActionForm>
+      )}
       <div className="mt-7"><SayNo owner={owner} /></div>
     </Page>
   );
@@ -183,7 +193,7 @@ function AcceptWithVault({ me, owner, keys }: { me: string; owner: string; keys:
           if (keys) return acceptOwnershipAction({ recovery: (await changeRecoveryKey(me, keys, { password: step.password }, step.recoveryKey)).recovery });
           const made = await makeKeys(me, step.password, step.recoveryKey);
           const result = await acceptOwnershipAction({ keys: made.keys });
-          if (!result.error) keepUnlocked(me, made.privateKey);
+          if (!result.error) keepUnlocked(me, made.keys.publicKey, made.privateKey);
           return result;
         }, WRONG_VAULT_PASSWORD)}>
           <SavedField />
@@ -199,7 +209,7 @@ function AcceptWithVault({ me, owner, keys }: { me: string; owner: string; keys:
       <ActionForm key="choose" className="mt-5 space-y-5" action={(form) => trying(async () => {
         const chosen = keys ? { password: text(form, "current") } : newPassword(form);
         if ("error" in chosen) return chosen;
-        if (keys) await unlock(me, keys, chosen);
+        if (keys) keepUnlocked(me, keys.publicKey, await unlock(me, keys, chosen));
         setStep({ password: chosen.password, recoveryKey: newRecoveryKey() });
       }, WRONG_VAULT_PASSWORD)}>
         {keys ? <PasswordField name="current" label="Vault password" autoComplete="off" /> : <NewPasswordFields />}
