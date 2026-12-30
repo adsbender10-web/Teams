@@ -191,7 +191,11 @@ describe("two agencies", () => {
     expect(JSON.stringify([await listWorkspaces(site.owner), await openTasks(site.owner), await billable(site.owner), await inbox(site.owner), await listTeam(site.owner)])).not.toMatch(/Zebra/);
 
     await hidden(getTask(other, site.ralvon.id, ownTask));
-    for (const change of [addMember(other, id, site.ekansh.id), newLink(other, site.ekansh.id), setRemoved(other, site.ekansh.id, true), editPerson(other, site.ekansh.id, { name: "x", email: "x@else.example" }), addMember(other, site.ralvon.id, other.id)]) await hidden(change);
+    await hidden(addMember(other, id, site.ekansh.id));
+    await hidden(addMember(other, site.ralvon.id, other.id));
+    await hidden(newLink(other, site.ekansh.id));
+    await hidden(setRemoved(other, site.ekansh.id, true));
+    await hidden(editPerson(other, site.ekansh.id, { name: "x", email: "x@else.example" }));
     await expect(createTask(other, id, { title: "x", assignees: [site.ekansh.id] })).rejects.toBeInstanceOf(UserError);
     expect(JSON.stringify([await search(other, "ralvon"), await openTasks(other), await listBills(other), await attendanceWeek(other, ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"])])).not.toMatch(/Ralvon task|Ekansh|"ralvon","project"/);
   });

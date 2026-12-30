@@ -23,13 +23,14 @@ export function totalLimit(): number | null {
   return inBlobStore() ? FREE_BLOB_MB * MB : null;
 }
 
-/** Counts every version, and what is still arriving. Without a workspace or agency: everything stored. Archived clients count too. */
+/** Counts every version, and what is still arriving. Without a workspace or agency: everything stored. Archived clients count too.
+ * One query, because an upload that finishes between two would be in neither. */
 async function used(db: Db | Tx, of: { workspaceId?: string; orgId?: string } = {}): Promise<number> {
-  const sum = (column: typeof versions.size | typeof uploads.size) => sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
   const mine = and(of.workspaceId ? eq(workspaces.id, of.workspaceId) : undefined, of.orgId ? eq(workspaces.orgId, of.orgId) : undefined);
-  const [kept] = await db.select({ n: sum(versions.size) }).from(versions).innerJoin(documents, eq(documents.id, versions.documentId)).innerJoin(workspaces, eq(workspaces.id, documents.workspaceId)).where(mine);
-  const [arriving] = await db.select({ n: sum(uploads.size) }).from(uploads).innerJoin(workspaces, eq(workspaces.id, uploads.workspaceId)).where(mine);
-  return kept!.n + arriving!.n;
+  const arriving = db.select({ n: sql`coalesce(sum(${uploads.size}), 0)` }).from(uploads).innerJoin(workspaces, eq(workspaces.id, uploads.workspaceId)).where(mine);
+  const [all] = await db.select({ n: sql<number>`coalesce(sum(${versions.size}), 0) + (${arriving})`.mapWith(Number) })
+    .from(versions).innerJoin(documents, eq(documents.id, versions.documentId)).innerJoin(workspaces, eq(workspaces.id, documents.workspaceId)).where(mine);
+  return all!.n;
 }
 
 /** What one agency's files may take, or null when only the website's own limit counts for it. */

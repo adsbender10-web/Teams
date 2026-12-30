@@ -61,9 +61,13 @@ describe("one client's limit", () => {
 
   it("never lets two files share the last space", async () => {
     await fill(a.ralvon.id, 250 * MB - 100);
-    const tries = await Promise.allSettled([1, 2, 3, 4].map((n) => upload(a.owner, a.ralvon.id, file(`${n}.txt`, bytes(60)))));
-    expect(tries.filter((t) => t.status === "fulfilled")).toHaveLength(1);
-    expect(await used(a.owner, a.ralvon.id)).toBe(250 * MB - 40);
+    for (let round = 0; round < 6; round++) { // Whether they get in each other's way is luck, so try a few times.
+      const tries = await Promise.allSettled([1, 2, 3, 4].map((n) => upload(a.owner, a.ralvon.id, file(`${n}.txt`, bytes(60)))));
+      const stored = tries.filter((t) => t.status === "fulfilled");
+      expect(stored).toHaveLength(1);
+      expect(await used(a.owner, a.ralvon.id)).toBe(250 * MB - 40);
+      await deleteDocument(a.owner, stored[0]!.value);
+    }
   });
 
   it("is only for the owner to change, to one of the sizes", async () => {
