@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 import { moveTaskAction, sendTestAction, setMailAction, setRemindersAction, setSignUpsAction, setStageAction, setSwitchAction } from "@/app/actions";
 import { STAGES, STAGE_LABEL, STATUSES, STATUS_LABEL, type Stage, type Status } from "@/lib/labels";
+import { Glide } from "./glide";
 import { button, cx } from "./ui";
 
 function useChange<T>(value: T) {
@@ -24,7 +25,7 @@ export function TaskCheck({ id, title, status }: { id: string; title: string; st
     <button type="button" role="checkbox" aria-checked={done} aria-label={`${title} is done`} title={error ?? (done ? "Move back to In progress" : "Mark as done")}
       onClick={() => run(done ? "doing" : "done", () => moveTaskAction(id, done ? "doing" : "done"))}
       className={cx("-m-2 shrink-0 rounded-full p-2", error && "ring-2 ring-alert")}>
-      <span className={cx("flex size-[1.125rem] items-center justify-center rounded-full border-[1.5px]", done ? "border-action bg-action text-white" : "border-muted hover:border-action")}>
+      <span className={cx("flex size-5 items-center justify-center rounded-full border-[1.5px]", done ? "border-switch bg-switch text-white" : "border-muted transition-colors hover:border-switch")}>
         {done && <Check className="size-3" strokeWidth={3} />}
       </span>
     </button>
@@ -35,13 +36,15 @@ export function StatusPicker({ id, status }: { id: string; status: Status }) {
   const { shown, error, run } = useChange<Status>(status);
   return (
     <div>
-      <div role="radiogroup" aria-label="Status" className="grid grid-cols-3 rounded-md border border-edge bg-white p-0.5">
+      <div role="radiogroup" aria-label="Status" className="rounded-full bg-lift p-1">
+        <Glide on={shown} highlight="rounded-full bg-action" className="grid grid-cols-3">
         {STATUSES.map((s) => (
-          <label key={s} className={cx("rounded-[0.25rem] px-1 py-1.5 text-center text-[0.8125rem] font-medium has-focus-visible:outline-2 has-focus-visible:outline-action", shown === s ? "bg-action text-white" : "text-soft hover:text-ink")}>
+          <label key={s} data-choice data-on={shown === s || undefined} className={cx("rounded-full px-1 py-1.5 text-center text-[0.8125rem] font-medium has-focus-visible:outline-2 has-focus-visible:outline-action", shown === s ? "text-on-action" : "text-soft hover:text-ink")}>
             <input type="radio" name={`status-${id}`} checked={shown === s} onChange={() => run(s, () => moveTaskAction(id, s))} className="sr-only" />
             {STATUS_LABEL[s]}
           </label>
         ))}
+        </Glide>
       </div>
       {error && <p role="alert" className="mt-2 text-alert">{error}</p>}
     </div>
@@ -53,7 +56,7 @@ export function StagePicker({ workspaceId, stage }: { workspaceId: string; stage
   return (
     <div>
       <select aria-label="Project status, shown to the client" value={shown} onChange={(event) => { const next = event.target.value as Stage; run(next, () => setStageAction(workspaceId, next)); }}
-        className="h-9 rounded-md border border-edge bg-white px-2.5 font-medium">
+        className="h-10 rounded-full bg-ink/10 px-4 font-medium transition-colors hover:bg-ink/18">
         {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
       </select>
       {error && <p role="alert" className="mt-1 text-alert">{error}</p>}
@@ -82,8 +85,8 @@ function Switch({ on, label, save }: { on: boolean; label: string; save: (on: bo
   return (
     <button type="button" role="switch" aria-checked={shown} aria-label={label} title={error}
       onClick={() => run(!shown, () => save(!shown))}
-      className={cx("relative inline-flex h-5.5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors after:absolute after:-inset-3" /* Easier to hit with a thumb. */, shown ? "bg-action" : "bg-[#8b9b94]", error && "ring-2 ring-alert ring-offset-2")}>
-      <span className={cx("size-4.5 rounded-full bg-white transition-transform", shown && "translate-x-3.5")} />
+      className={cx("relative inline-flex h-5.5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors after:absolute after:-inset-3" /* Easier to hit with a thumb. */, shown ? "bg-switch" : "bg-[#8b9b94]", error && "ring-2 ring-alert ring-offset-2")}>
+      <span className={cx("size-4.5 rounded-full bg-white transition-transform duration-300 ease-spring", shown && "translate-x-3.5")} />
     </button>
   );
 }

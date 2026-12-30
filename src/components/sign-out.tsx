@@ -21,7 +21,7 @@ export function SignOut({ className }: { className: string }) {
           setState("failed");
         }
       }}>
-      <LogOut className={state === "failed" ? "size-5 text-marigold" : "size-5"} />
+      <LogOut className={state === "failed" ? "size-5 text-alert" : "size-5"} />
     </button>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { addItemAction, deleteItemAction, openSecretAction, updateItemAction } from "@/app/actions";
 import { openItem, sealItem, type ItemLabel, type ItemSecret } from "@/lib/vault";
 import { ActionForm, Cancel, Confirm, CopyButton, DialogButton, Submit } from "./forms";
+import { Glide } from "./glide";
 import { button, cx, Field, field } from "./ui";
 
 export type VaultItem = { id: string; label: string; from: string; canEdit: boolean; seenBy: string[] };
@@ -44,13 +45,13 @@ export function ItemForm({ workspaceId, getKey, item, hint, onSaved }: {
     }}>
       <fieldset>
         <legend className="mb-1.5 font-medium">What is it?</legend>
-        <div className="grid grid-cols-3 rounded-md border border-edge p-0.5">
+        <div className="rounded-full bg-ink/10 p-1"><Glide on={kind} highlight="rounded-full bg-action" className="grid grid-cols-3">
           {KINDS.map((k) => (
-            <label key={k} className={cx("rounded-[0.25rem] px-1 py-1.5 text-center font-medium has-focus-visible:outline-2 has-focus-visible:outline-action", kind === k ? "bg-action text-white" : "text-soft hover:text-ink")}>
+            <label key={k} data-choice data-on={kind === k || undefined} className={cx("rounded-full px-1 py-1.5 text-center font-medium has-focus-visible:outline-2 has-focus-visible:outline-action", kind === k ? "text-on-action" : "text-soft hover:text-ink")}>
               <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} className="sr-only" />{KIND[k].label}
             </label>
           ))}
-        </div>
+        </Glide></div>
       </fieldset>
       <Field label="Name" hint="Such as Hosting account, or Payment gateway test key."><input name="name" required maxLength={100} defaultValue={item?.label.name} {...quiet} autoCapitalize="sentences" className={field} /></Field>
       {kind === "login" && <Field label="Email or username"><input name="username" maxLength={200} defaultValue={was?.username} {...quiet} className={field} /></Field>}
@@ -103,7 +104,7 @@ export function SecretRow({ item, name, workspaceId, vaultKey }: { item: VaultIt
   return (
     <li className={cx(open ? "rounded-lg bg-tint p-3" : "border-b border-line py-3")}>
       <div className="flex items-center gap-3">
-        <Icon className={cx("size-[1.125rem] shrink-0", open ? "text-client" : "text-soft")} aria-hidden="true" />
+        <Icon className={cx("size-[1.125rem] shrink-0", open ? "text-client-ink" : "text-soft")} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="font-medium break-words">{name.name}</p>
           <p className="text-[0.8125rem] text-muted">{KIND[name.kind].label} from {item.from}</p>
@@ -116,7 +117,7 @@ export function SecretRow({ item, name, workspaceId, vaultKey }: { item: VaultIt
       {error && <p role="alert" className="mt-2 text-alert">{error}</p>}
       {item.seenBy.length > 0 && <p className="mt-2 text-alert sm:ml-[1.875rem]">{item.seenBy.join(" and ")} {item.seenBy.length === 1 ? "knows this and no longer has" : "know this and no longer have"} access. Change it where it’s used, then update it here.</p>}
       {secret && (
-        <div className="mt-3 rounded-md bg-white p-3">
+        <div className="mt-3 rounded-md bg-surface p-3">
           {secret.username && <Line label="Email or username" value={secret.username} />}
           <Line label={{ login: "Password", key: "Key", text: "Text" }[name.kind]} value={secret.value} block={name.kind === "text"} />
           {secret.url && <Line label="Where to sign in" value={secret.url} />}

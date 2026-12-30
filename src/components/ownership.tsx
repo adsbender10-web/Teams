@@ -13,7 +13,7 @@ import { keepUnlocked, useVaultSession } from "./vault-session";
 const WRONG_VAULT_PASSWORD = "That isn’t your vault password. It’s different from the one you sign in with.";
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="max-w-xl px-5 py-7 lg:px-9"><h1 className="text-[1.625rem]">{title}</h1><div className="mt-3">{children}</div></div>;
+  return <div className="max-w-xl px-5 py-7 lg:px-9"><h1 className="text-[2rem] sm:text-[2.5rem]">{title}</h1><div className="mt-3">{children}</div></div>;
 }
 const List = ({ children }: { children: ReactNode }) => <ul className="mt-3 list-disc space-y-1.5 pl-5 text-soft marker:text-edge">{children}</ul>;
 

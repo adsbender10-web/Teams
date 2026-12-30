@@ -54,12 +54,12 @@ export async function Documents({ viewer, workspaceId, client, path, openId, sea
   const { everyone } = storage;
 
   return (
-    <div className={cx("min-h-0 flex-1 xl:overflow-y-auto", open && "xl:grid xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_21rem]")}>
-      <div className={cx("px-5 py-5 lg:px-9", open && "xl:overflow-y-auto")}>
+    <div className={cx("min-h-0 flex-1 xl:relative xl:overflow-y-auto", open && "xl:grid xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_21rem]")}>
+      <div className={cx("px-5 py-5 lg:px-9", open && "xl:relative xl:overflow-y-auto")}>
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <p className="py-2 text-soft">{all.length ? `${count(all.length, "file")}. ` : ""}{viewer.role === "client" ? `You and ${viewer.orgName} can both add files.` : `${client} and the team can add more.`}</p>
           <div className="flex flex-wrap items-start gap-2">
-            {all.length > 0 && <form action={path} role="search"><input type="search" name="search" defaultValue={search} placeholder="Search files" aria-label="Search files" className="h-9 w-44 rounded-md border border-edge px-3" /></form>}
+            {all.length > 0 && <form action={path} role="search"><input type="search" name="search" defaultValue={search} placeholder="Search files" aria-label="Search files" className="h-10 w-44 rounded-full border border-edge bg-page px-4" /></form>}
             <UploadButton workspaceId={workspaceId}>Upload files</UploadButton>
           </div>
         </div>
@@ -81,7 +81,7 @@ export async function Documents({ viewer, workspaceId, client, path, openId, sea
                     <tr key={d.id} className={cx("relative border-b border-line", active ? "bg-tint" : "hover:bg-panel")}>
                       <td className="py-2.5 pr-4 pl-2">
                         <Link href={`${path}?file=${d.id}`} scroll={false} aria-current={active ? "true" : undefined} className="flex items-center gap-3 after:absolute after:inset-0">
-                          <Icon className={cx("size-5 shrink-0", active ? "text-client" : "text-soft")} aria-hidden="true" />
+                          <Icon className={cx("size-5 shrink-0", active ? "text-client-ink" : "text-soft")} aria-hidden="true" />
                           <span className="min-w-0"><span className="block truncate font-medium">{d.name}</span><span className="block text-[0.8125rem] text-muted">{fileSize(d.size)}{d.comments > 0 && `, ${count(d.comments, "comment")}`}</span></span>
                         </Link>
                       </td>
@@ -96,10 +96,10 @@ export async function Documents({ viewer, workspaceId, client, path, openId, sea
           )}
       </div>
       {open && latest && (
-        <aside aria-label="Open file" className="fixed inset-0 z-20 flex flex-col overflow-y-auto bg-panel px-5 py-6 xl:static xl:z-auto xl:px-6">
+        <aside aria-label="Open file" className="fixed inset-0 z-20 flex flex-col overflow-y-auto bg-panel px-5 py-6 transition-[opacity,translate] duration-400 ease-out xl:relative xl:z-auto xl:mr-2 xl:mb-2 xl:rounded-[1.125rem] xl:px-6 starting:translate-x-6 starting:opacity-0">
           <div className="mb-4 flex items-start justify-between gap-3">
             <h2 className="min-w-0 text-lg leading-snug break-words">{open.name}</h2>
-            <Link href={path} scroll={false} aria-label="Close file" className="-mt-1 -mr-2 rounded-md p-2 text-soft hover:bg-ink/5"><X className="size-5" /></Link>
+            <Link href={path} scroll={false} aria-label="Close file" className="-mt-1 -mr-2 rounded-full p-2 text-soft transition-colors hover:bg-ink/10"><X className="size-5" /></Link>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element -- private file, must not go through the public image optimiser */}
           {isPicture(open.name) && <img src={`/files/${latest.id}?view=1`} alt={`Preview of ${open.name}`} className="mb-4 max-h-64 w-full rounded-lg border border-line bg-white object-contain" />}
@@ -113,7 +113,7 @@ export async function Documents({ viewer, workspaceId, client, path, openId, sea
               <li key={v.id} className="flex items-center gap-2.5">
                 <span aria-hidden="true" className={cx("size-2 rounded-full", i === 0 ? "bg-client" : "border border-muted")} />
                 <span className="min-w-0 flex-1"><span className="font-medium">Version {v.number}</span> <span className="ml-1 text-[0.8125rem] text-muted">{v.by}, {when(v.createdAt).replace("Today", "today")}</span></span>
-                <a href={`/files/${v.id}`} download aria-label={`Download version ${v.number}`} className="rounded-md p-1.5 text-soft hover:bg-ink/5"><Download className="size-4" /></a>
+                <a href={`/files/${v.id}`} download aria-label={`Download version ${v.number}`} className="rounded-full p-1.5 text-soft transition-colors hover:bg-ink/10"><Download className="size-4" /></a>
               </li>
             ))}
           </ul>

@@ -17,7 +17,7 @@ export default async function Team() {
   return (
     <div className="max-w-5xl px-5 py-7 lg:px-9">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div><h1 className="text-[1.625rem]">Team</h1><p className="mt-1 text-soft">People see nothing until you add them to a client.</p></div>
+        <div><h1 className="text-[2rem] sm:text-[2.5rem]">Team</h1><p className="mt-1 text-soft">People see nothing until you add them to a client.</p></div>
         <DialogButton look="primary" title="Invite someone" trigger={<><Plus />Invite someone</>}><InviteMemberForm /></DialogButton>
       </header>
       {!team.length && <Empty title="It’s just you so far">Invite a developer or designer, then choose which clients they can see.</Empty>}

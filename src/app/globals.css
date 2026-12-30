@@ -1,51 +1,104 @@
 @import "tailwindcss";
 @import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/newsreader/opsz.css";
 
+/* Every colour has a light and a dark side. The page picks one with color-scheme. */
 @theme {
   --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", Georgia, serif;
+
+  --color-ground: light-dark(#e6ece8, #080f0c);
+  --color-page: light-dark(#fcfdfc, #0f1814);
+  --color-panel: light-dark(#f1f5f2, #15211b);
+  --color-surface: light-dark(#ffffff, #1c2a23);
+  --color-lift: light-dark(#dfe7e2, #293a31);
+  --color-line: light-dark(#e1e8e4, #22312a);
+  --color-edge: light-dark(#c0ccc5, #394c42);
+
+  --color-ink: light-dark(#10201b, #f3f6f0);
+  --color-soft: light-dark(#3f514a, #b7c5bc);
+  --color-muted: light-dark(#5b6d66, #8fa197);
+
+  --color-action: light-dark(#14594a, #f3f6f0);
+  --color-action-2: light-dark(#0e483b, #ffffff);
+  --color-on-action: light-dark(#ffffff, #0c1511);
+  --color-switch: light-dark(#14594a, #3f9f82);
+  --color-badge: light-dark(#d6e3dd, #2f4238);
+  --color-alert: light-dark(#b3261e, #ff9485);
+
+  /* Yellow only ever means today, or something that needs you today. */
+  --color-marigold: #ffb81c;
+  --color-on-marigold: #241900;
+  --color-today: light-dark(#fff5dd, #2a2616);
   --color-pine: #103a30;
   --color-pine-2: #1c4d41;
-  --color-action: #14594a;
-  --color-action-2: #0e483b;
-  --color-marigold: #ffb81c;
-  --color-today: #fff5dd;
-  --color-ink: #10201b;
-  --color-soft: #3f514a;
-  --color-muted: #5f716a;
-  --color-line: #dfe6e2;
-  --color-edge: #becac4;
-  --color-panel: #f4f7f5;
-  --color-badge: #d6e3dd;
-  --color-alert: #b3261e;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.5rem;
+
+  --ease-out: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-spring: linear(0, 0.033 2.5%, 0.121 5%, 0.39 11%, 0.66 17.5%, 0.82 23%, 0.93 29%, 1 36%, 1.025 42%, 1.032 49%, 1.02 62%, 1.004 80%, 1);
 }
 
 /* Inline, so each part of a page can use its own client's colour. */
 @theme inline {
   --color-client: var(--client, #14594a);
-  --color-tint: color-mix(in srgb, var(--client, #14594a) 11%, white);
+  --color-client-ink: light-dark(var(--client, #14594a), color-mix(in oklab, var(--client, #14594a) 55%, white));
+  --color-tint: light-dark(color-mix(in srgb, var(--client, #14594a) 11%, white), color-mix(in srgb, var(--client, #14594a) 24%, #0f1814));
 }
 
+/* Invoices are always dark ink on white paper, also while the rest of the page is dark. They are read, printed and sent on. */
+.paper { color-scheme: light; background: #ffffff; color: var(--color-ink); --color-ink: #10201b; --color-soft: #3f514a; --color-muted: #5b6d66; --color-line: #e1e8e4; --color-edge: #c0ccc5; --color-panel: #f1f5f2; --color-surface: #ffffff; --color-page: #fcfdfc; --color-badge: #d6e3dd; --color-action: #14594a; --color-alert: #b3261e; }
+
 @layer base {
-  html { color: var(--color-ink); background: white; -webkit-font-smoothing: antialiased; }
-  body { font-size: 0.9375rem; line-height: 1.4; }
+  html { color-scheme: light; color: var(--color-ink); background: var(--color-ground); -webkit-font-smoothing: antialiased; scrollbar-color: var(--color-edge) transparent; }
+  * { scrollbar-width: thin; }
+  html[data-theme="dark"] { color-scheme: dark; }
+  body { font-size: 0.9375rem; line-height: 1.45; }
   h1, h2, h3 { font-weight: 600; text-wrap: balance; }
+  h1, .display { font-family: var(--font-serif); font-weight: 420; letter-spacing: -0.022em; line-height: 1.08; font-variant-numeric: lining-nums; }
   button, summary, select, label:has(input[type="radio"], input[type="checkbox"]) { cursor: pointer; }
+  option { background: var(--color-surface); color: var(--color-ink); }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
   .on-dark :focus-visible { outline-color: var(--color-marigold); }
   ::placeholder { color: var(--color-muted); opacity: 1; }
-  dialog::backdrop { background: rgb(16 32 27 / 0.45); }
+  ::selection { background: var(--color-marigold); color: var(--color-on-marigold); }
+  .bg-marigold { color: var(--color-on-marigold); }
+  dialog::backdrop { background: rgb(4 9 7 / 0.6); backdrop-filter: blur(6px); }
 }
 
 /* iPhones zoom the page in when a box with smaller text than this is tapped. */
 @media (pointer: coarse) {
   input, select, textarea { font-size: 1rem; }
 }
+
 @media (prefers-reduced-motion: no-preference) {
-  dialog[open] { animation: rise 160ms ease-out; }
+  dialog { transition: opacity 0.2s var(--ease-out), translate 0.45s var(--ease-spring), scale 0.45s var(--ease-spring); }
+  dialog::backdrop { transition: opacity 0.25s var(--ease-out); }
+  @starting-style {
+    dialog[open] { opacity: 0; translate: 0 1rem; scale: 0.97; }
+    dialog[open]::backdrop { opacity: 0; }
+  }
+  @media (width < 40rem) {
+    @starting-style { dialog[open] { opacity: 1; translate: 0 100%; scale: 1; } }
+  }
 }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-delay: 0s !important; }
+}
+
+/* Changing between light and dark spreads out from the button that was pressed. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
 @page { size: A4; margin: 14mm; }
 @media print {
-  html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  html, html[data-theme] { color-scheme: light; background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* Each dot of the big seven falls into place, in the order of the week. */
+@keyframes land { from { opacity: 0; transform: translateY(-14px) scale(0.6); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(1rem) scale(0.96); } }
+@keyframes appear { from { opacity: 0; } }

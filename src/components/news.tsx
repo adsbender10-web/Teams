@@ -44,12 +44,12 @@ export function News() {
   return (
     <div role="status" className="fixed inset-x-4 bottom-4 z-40 space-y-2 sm:left-auto sm:w-88">
       {items.map((n) => (
-        <div key={n.id} className="flex items-start gap-2 rounded-lg border border-edge bg-white p-4 shadow-xl">
+        <div key={n.id} className="flex items-start gap-2 animate-[arrive_500ms_var(--ease-spring)] rounded-xl border border-line bg-surface p-4 shadow-2xl">
           <Link href={n.href} onClick={() => close(n.id)} className="min-w-0 flex-1 rounded-sm hover:underline">
             <span className="block font-semibold">{n.title}</span>
             {n.detail && <span className="mt-0.5 block break-words text-soft">{n.detail}</span>}
           </Link>
-          <button type="button" onClick={() => close(n.id)} aria-label={`Dismiss: ${n.title}`} className="-mt-1.5 -mr-1.5 rounded-md p-1.5 text-soft hover:bg-ink/5"><X className="size-4.5" /></button>
+          <button type="button" onClick={() => close(n.id)} aria-label={`Dismiss: ${n.title}`} className="-mt-1.5 -mr-1.5 rounded-full p-1.5 text-soft transition-colors hover:bg-ink/10"><X className="size-4.5" /></button>
         </div>
       ))}
     </div>

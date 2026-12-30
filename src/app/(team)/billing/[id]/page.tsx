@@ -34,17 +34,17 @@ export default async function BillPageForOwner({ params }: Params) {
   const buyerDialog = (trigger: string, look: "plain" | "quiet") => <DialogButton look={look} title={`Who to bill at ${w.name}`} trigger={trigger}><BuyerForm workspaceId={w.id} name={w.name} buyer={buyer} /></DialogButton>;
 
   return (
-    <div className="xl:grid xl:min-h-dvh xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[auto_1fr] print:block!">
+    <div className="xl:grid xl:min-h-[calc(100dvh-1rem)] xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[auto_1fr] print:block!">
       <header className="min-w-0 px-5 pt-7 pb-5 lg:px-9 print:hidden">
         <Link href={list} className="-ml-1 inline-flex items-center gap-1.5 rounded-sm text-soft hover:text-ink"><ArrowLeft className="size-4" />{invoice ? "Invoices" : "Quotations"}</Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-[1.625rem] break-words">{b.number ?? `${KIND_LABEL[b.kind]} draft`} <span className="ml-1 font-medium text-muted">{w.name}</span></h1>
+          <h1 className="text-[2rem] sm:text-[2.5rem] break-words">{b.number ?? `${KIND_LABEL[b.kind]} draft`} <span className="ml-1 text-muted">{w.name}</span></h1>
           {draft ? <Link href={`/billing/${id}/edit`} className={button()}>Edit</Link> : <PrintButton />}
         </div>
       </header>
 
       {/* Before the paper, so that on a phone what to do next comes first. */}
-      <aside className="bg-panel px-5 py-6 lg:px-9 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:px-6 xl:py-7 print:hidden">
+      <aside className="m-2 rounded-[1.125rem] bg-panel xl:ml-0 px-5 py-6 lg:px-9 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:px-6 xl:py-7 print:hidden">
         <h2 className="text-lg"><StateMark state={state} /></h2>
         {b.reason && <p className="mt-1.5 break-words text-soft">“{b.reason}”</p>}
 
@@ -91,7 +91,7 @@ export default async function BillPageForOwner({ params }: Params) {
 
         {other && <p className="mt-5 border-t border-edge pt-5">{invoice ? "Made from quotation " : "Its invoice is "}<Link href={`/billing/${other.id}`} className="font-medium text-action underline">{other.number}</Link></p>}
         {!invoice && w.lead && open && b.status === "accepted" && (
-          <div className="mt-5 rounded-md bg-white p-4"><p>{w.name} said yes. Open a workspace for them to start the project.</p><div className="mt-3"><DialogButton look="primary" title={`Make ${w.name} a client`} trigger="Make them a client"><MakeClientForm workspaceId={w.id} name={w.name} project={w.project} /></DialogButton></div></div>
+          <div className="mt-5 rounded-md bg-surface p-4"><p>{w.name} said yes. Open a workspace for them to start the project.</p><div className="mt-3"><DialogButton look="primary" title={`Make ${w.name} a client`} trigger="Make them a client"><MakeClientForm workspaceId={w.id} name={w.name} project={w.project} /></DialogButton></div></div>
         )}
 
         {!draft && (

@@ -28,7 +28,7 @@ export default async function NewBill({ searchParams }: { searchParams: Promise<
     return (
       <div className="max-w-2xl px-5 py-7 lg:px-9">
         <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-[1.625rem]">Who is the {what} for?</h1>
+          <h1 className="text-[2rem] sm:text-[2.5rem]">Who is the {what} for?</h1>
           <DialogButton title="New lead" trigger={<><Plus />{kind === "quotation" ? "Someone new" : "New lead"}</>}><LeadForm /></DialogButton>
         </header>
         {!everyone.length && <Empty title="No clients or leads yet">Add someone new to write their first quotation.</Empty>}
@@ -44,7 +44,7 @@ export default async function NewBill({ searchParams }: { searchParams: Promise<
   const buyer = await buyerOf(viewer, chosen.id);
   return (
     <div className="max-w-4xl px-5 py-7 lg:px-9">
-      <h1 className="mb-6 text-[1.625rem]">New {what} <span className="ml-1 font-medium text-muted">{chosen.name}</span></h1>
+      <h1 className="mb-6 text-[2rem] sm:text-[2.5rem]">New {what} <span className="ml-1 text-muted">{chosen.name}</span></h1>
       <BillEditor kind={kind} workspaceId={chosen.id} today={today} back={kind === "quotation" ? "/billing/quotations" : "/billing"} sac={details?.sac ?? "998314"}
         sameState={!details || !buyer || details.gstin.slice(0, 2) === buyer.state}
         draft={{ title: chosen.project, lines: [], terms: details?.terms ?? null, validUntil: addDays(today, 15), dueDays: details?.dueDays ?? 7 }} />

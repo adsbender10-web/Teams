@@ -61,3 +61,15 @@ export async function search(viewer: Viewer, typed: string | undefined) {
   const shown = clients.map(({ contactName, contactEmail, ...c }) => ({ ...c, contact: details.has(c.workspaceId) ? [contactName, contactEmail].filter(Boolean).join(", ") || null : null }));
   return { words, clients: group(shown), tasks: group(foundTasks), files: group(files), requests: group(requests) };
 }
+
+export type Hit = { kind: "task" | "file"; href: string; title: string; client: string };
+
+/** The first few tasks and files, by the same rules as the search page. */
+export async function quickFind(viewer: Viewer, typed: string | undefined): Promise<Hit[]> {
+  const all = await search(viewer, typed);
+  if (!all) return [];
+  return [
+    ...all.tasks.items.slice(0, 6).map((t): Hit => ({ kind: "task", href: `/w/${t.workspaceId}/tasks?task=${t.id}`, title: t.title, client: t.client })),
+    ...all.files.items.slice(0, 4).map((f): Hit => ({ kind: "file", href: `/w/${f.workspaceId}/documents?file=${f.id}`, title: f.name, client: f.client })),
+  ];
+}

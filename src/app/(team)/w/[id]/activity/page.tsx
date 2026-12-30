@@ -34,7 +34,7 @@ export default async function Activity({ params, searchParams }: { params: Promi
   };
 
   return (
-    <div className="min-h-0 flex-1 px-5 py-7 lg:px-9 xl:overflow-y-auto">
+    <div className="min-h-0 flex-1 px-5 py-7 lg:px-9 xl:relative xl:overflow-y-auto">
       <div className="max-w-3xl">
         <FilterBar path={path} label="Filter activity" now={{ section, who }} choices={[
           { key: "section", label: "Kind", any: "Everything", options: sections.map((s) => ({ id: s, name: LABEL[s] })) },

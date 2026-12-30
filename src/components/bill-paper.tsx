@@ -22,7 +22,7 @@ export function BillPaper({ page }: { page: BillPage }) {
   ];
   const off = b.status === "cancelled";
   return (
-    <article className="relative rounded-lg border border-edge bg-white px-5 py-7 sm:px-10 sm:py-10 print:border-0 print:p-0 print:text-[0.8125rem]">
+    <article className="paper relative rounded-lg px-5 py-7 sm:px-10 sm:py-10 print:p-0 print:text-[0.8125rem]">
       <header className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
         <div className="max-w-xs min-w-0">
           {page.logo && <AgencyLogo className="mb-4 h-14 w-auto" />}

@@ -64,7 +64,7 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
     </div>
   );
 }
-const Badge = () => <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-action text-white"><Lock className="size-5" aria-hidden="true" /></span>;
+const Badge = () => <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-action text-on-action"><Lock className="size-5" aria-hidden="true" /></span>;
 
 export function NewPasswordFields({ label = "Vault password" }: { label?: string }) {
   return (
@@ -244,7 +244,7 @@ function Open(props: Props & { keys: SealedKeys; privateKey: CryptoKey }) {
 
   return (
     <div className="min-h-0 flex-1 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)]">
-      <div className="px-5 py-7 lg:px-9 xl:overflow-y-auto">
+      <div className="px-5 py-7 lg:px-9 xl:relative xl:overflow-y-auto">
         <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
           <Badge />
           <div className="min-w-52 flex-1">
@@ -264,7 +264,7 @@ function Open(props: Props & { keys: SealedKeys; privateKey: CryptoKey }) {
         </ul>
       </div>
 
-      <aside className="space-y-6 bg-panel px-5 py-7 lg:px-9 xl:overflow-y-auto xl:px-6">
+      <aside className="mx-2 mb-2 space-y-6 rounded-[1.125rem] bg-panel xl:ml-0 px-5 py-7 lg:px-9 xl:relative xl:overflow-y-auto xl:px-6">
         {boss && <WhoCanOpen {...props} letIn={letSomeoneIn} />}
         {boss && log.length > 0 && <Log entries={log} names={names} />}
         {boss && <Recovery me={me.id} keys={keys} />}

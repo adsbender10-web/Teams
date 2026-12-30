@@ -43,7 +43,7 @@ export default async function MyBill({ params }: Params) {
         <Link href="/home/billing" className="-ml-1 inline-flex items-center gap-1.5 rounded-sm text-soft hover:text-ink"><ArrowLeft className="size-4" />Billing</Link>
         <div className="mt-3 mb-6 flex flex-wrap items-start justify-between gap-x-8 gap-y-4 rounded-lg bg-tint p-5">
           <div className="min-w-0 flex-1 basis-72">
-            <h1 className="text-lg"><StateMark state={state} mine /></h1>
+            <h1 className="font-sans text-lg font-semibold tracking-normal"><StateMark state={state} mine /></h1>
             <p className="mt-1">{says}{other && <> {b.kind === "quotation" ? "Its invoice is " : "It follows from quotation "}<Link href={`/home/billing/${other.id}`} className="font-medium underline">{other.number}</Link>.</>}</p>
             {b.reason && <p className="mt-1 break-words text-soft">“{b.reason}”</p>}
             {payments.length > 0 && <ul className="mt-2 text-soft">{payments.map((p) => <li key={p.id}>{money(p.amount)} on {longDate(p.paidOn, today)}, {METHOD_LABEL[p.method].replace("the client", "you")}{p.reference && `, ${p.reference}`}</li>)}</ul>}

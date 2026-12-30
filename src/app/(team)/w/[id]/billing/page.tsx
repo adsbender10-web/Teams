@@ -16,7 +16,7 @@ export default async function ClientBills({ params }: { params: Promise<{ id: st
   const bills = await listBills(viewer, { workspaceId: w.id });
   const { due, overdue } = owed(bills);
   return (
-    <div className="min-h-0 flex-1 px-5 py-7 lg:px-9 xl:overflow-y-auto">
+    <div className="min-h-0 flex-1 px-5 py-7 lg:px-9 xl:relative xl:overflow-y-auto">
       <div className="max-w-4xl">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div><h2 className="text-lg">{due.amount ? `${money(due.amount)} still to come in` : "Nothing to pay right now"}</h2><p className="text-soft">{overdue.amount ? <span className="text-alert">{money(overdue.amount)} of it is overdue. </span> : ""}Only you and {w.name} can see this. Your team can’t.</p></div>
