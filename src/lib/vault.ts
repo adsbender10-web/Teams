@@ -22,7 +22,7 @@ export class WrongKey extends Error {}
 /** The password was right, but the public key stored beside the private one isn't its other half. Someone changed it. */
 export class ChangedKeys extends Error {}
 
-const GUESSED_FIRST = /p[a@4][s$5]{2}w[o0]rd|qwerty(uiop)?|asdfgh|zxcvbn|letmein|welcome|admin|secret|vault|7dot|teams?|(19|20)\d\d|0?123456789?0?|987654321|12345|abcdef/g;
+const GUESSED_FIRST = /p[a@4][s$5]{2}w[o0]rd|qwerty(uiop)?|asdfgh|zxcvbn|letmein|welcome|admin|secret|vault|7dot|skylvo|teams?|(19|20)\d\d|0?123456789?0?|987654321|12345|abcdef/g;
 /** The password is all that protects a stolen copy of the database, so what every guessing program tries first won't do. */
 export function tooEasy(password: string): boolean {
   const rest = password.normalize("NFKC").toLowerCase().replace(GUESSED_FIRST, "");

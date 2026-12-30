@@ -3,10 +3,12 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/db";
 import { emails, members, notices, organisations, users, workspaces } from "@/db/schema";
+import { brandName, hasName, PLATFORM, type Brand } from "@/lib/brand";
 import { appUrl } from "@/lib/hosted";
 import { count } from "@/lib/labels";
 import { countTry, createReset, readInvite, type Viewer } from "./accounts";
 import { ownerOnly } from "./access";
+import { brandOf } from "./brand";
 import { UserError } from "./errors";
 import { canReach, deliver, MailError, mailReady, testInbox } from "./mail";
 import { stillAllowed, stillThere } from "./notices";
@@ -33,13 +35,23 @@ const link = (path: string) => `${appUrl()}${path}`;
 const homeOf = (role: Role) => role === "client" ? "/home" : "/inbox";
 const settingsOf = (role: Role) => role === "client" ? "/home/settings" : "/settings";
 
+/** The agency's logo and name, on dark green. */
+function letterhead(brand: Brand | null): string {
+  if (!brand?.logo) return safe(brandName(brand));
+  const { src, width, height, light } = brand.logo;
+  const named = hasName(brand.logo);
+  const tall = Math.min(34, Math.round(200 * height / width));
+  const picture = `<img src="${safe(link(src))}" alt="${named ? safe(brand.name) : ""}" width="${Math.round(tall * width / height)}" height="${tall}" style="display:inline-block;vertical-align:middle;border:0${light ? "" : ";background:#ffffff;border-radius:6px;padding:5px"}">`;
+  return named ? picture : `${picture}<span style="vertical-align:middle;padding-left:12px">${safe(brand.name)}</span>`;
+}
+
 /** One plain layout for every email. Styles are inline because many mail apps ignore anything else. */
-function layout(body: string, footer: string): string {
+function layout(brand: Brand | null, body: string, footer: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;background:#f4f7f5;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#10201b">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #dfe6e2;border-radius:8px">
-<tr><td style="background:#103a30;border-radius:8px 8px 0 0;padding:16px 28px;color:#ffffff;font-size:18px;font-weight:600">7DOT Teams</td></tr>
+<tr><td style="background:#103a30;border-radius:8px 8px 0 0;padding:16px 28px;color:#ffffff;font-size:18px;font-weight:600">${letterhead(brand)}</td></tr>
 <tr><td style="padding:28px">${body}</td></tr></table>
 <p style="max-width:560px;margin:16px auto 0;font-size:13px;color:#5f716a">${footer}</p>
 </td></tr></table></body></html>`;
@@ -47,7 +59,7 @@ function layout(body: string, footer: string): string {
 const buttonTo = (href: string, label: string) => `<p style="margin:24px 0 0"><a href="${safe(href)}" style="display:inline-block;background:#14594a;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 20px;border-radius:6px">${safe(label)}</a></p>`;
 const heading = (words: string) => `<h1 style="margin:0 0 12px;font-size:21px;line-height:1.3">${safe(words)}</h1>`;
 
-export function newsEmail(items: Item[], role: Role) {
+export function newsEmail(items: Item[], role: Role, brand: Brand | null) {
   const [first] = items;
   const shown = items.slice(0, MOST_ITEMS);
   const more = items.length - shown.length;
@@ -57,13 +69,20 @@ export function newsEmail(items: Item[], role: Role) {
   const about = (n: Item) => role !== "client" && n.client ? n.client : null; // Clients know which project is theirs.
   const small = (n: Item) => about(n) ? `<span style="font-size:14px;color:#5f716a">${safe(about(n)!)}</span>` : "";
   const body = single
-    ? `${heading(first!.title)}${first!.detail ? `<p style="margin:0;color:#3f514a">${safe(first!.detail)}</p>` : ""}${small(first!)}${buttonTo(link(first!.href), "Open in 7DOT Teams")}`
-    : `${heading(`${items.length} updates`)}${shown.map((n) => `<p style="margin:0;padding:12px 0;border-top:1px solid #dfe6e2"><a href="${safe(link(n.href))}" style="color:#14594a;font-weight:600">${safe(n.title)}</a>${n.detail ? `<br><span style="color:#3f514a">${safe(n.detail)}</span>` : ""}${about(n) ? `<br>${small(n)}` : ""}</p>`).join("")}${more ? `<p style="margin:0;padding:12px 0;border-top:1px solid #dfe6e2">And ${more} more.</p>` : ""}${buttonTo(link(homeOf(role)), "Open 7DOT Teams")}`;
+    ? `${heading(first!.title)}${first!.detail ? `<p style="margin:0;color:#3f514a">${safe(first!.detail)}</p>` : ""}${small(first!)}${buttonTo(link(first!.href), `Open in ${brandName(brand)}`)}`
+    : `${heading(`${items.length} updates`)}${shown.map((n) => `<p style="margin:0;padding:12px 0;border-top:1px solid #dfe6e2"><a href="${safe(link(n.href))}" style="color:#14594a;font-weight:600">${safe(n.title)}</a>${n.detail ? `<br><span style="color:#3f514a">${safe(n.detail)}</span>` : ""}${about(n) ? `<br>${small(n)}` : ""}</p>`).join("")}${more ? `<p style="margin:0;padding:12px 0;border-top:1px solid #dfe6e2">And ${more} more.</p>` : ""}${buttonTo(link(homeOf(role)), `Open ${brandName(brand)}`)}`;
   return {
     subject,
     body: `${shown.map((n) => [n.title, n.detail, about(n), link(n.href)].filter(Boolean).join("\n")).join("\n\n")}${more ? `\n\nAnd ${more} more: ${link(homeOf(role))}` : ""}\n\n--\nChoose which emails you get: ${settings}\n`,
-    html: layout(body, `<a href="${safe(settings)}" style="color:#5f716a">Choose which emails you get</a>`),
+    html: layout(brand, body, `<a href="${safe(settings)}" style="color:#5f716a">Choose which emails you get</a>`),
   };
+}
+
+/** The agency someone belongs to, for emails that start from an address alone. */
+async function brandFor(email: string): Promise<Brand | null> {
+  const db = await getDb();
+  const [user] = await db.select({ orgId: users.orgId }).from(users).where(eq(sql`lower(${users.email})`, email.trim().toLowerCase()));
+  return user ? brandOf(user.orgId) : null;
 }
 
 /** Gathers unread news into one email per person. Each notice is used once, even with two servers running. */
@@ -72,7 +91,7 @@ export async function queueNews(now = new Date()): Promise<number> {
   const db = await getDb();
   const pending = await db.select({
     id: notices.id, title: notices.title, detail: notices.detail, href: notices.href, createdAt: notices.createdAt, client: workspaces.name,
-    user: { id: users.id, email: users.email, role: users.role, mailedAt: users.mailedAt },
+    user: { id: users.id, orgId: users.orgId, email: users.email, role: users.role, mailedAt: users.mailedAt },
   }).from(notices)
     .innerJoin(users, eq(users.id, notices.userId))
     .innerJoin(organisations, and(eq(organisations.id, users.orgId), isNull(organisations.pausedAt)))
@@ -88,11 +107,12 @@ export async function queueNews(now = new Date()): Promise<number> {
   for (const list of Map.groupBy(pending.filter((n) => canReach(n.user.email)), (n) => n.user.id).values()) {
     const { user, createdAt } = list[0]!;
     if (createdAt.getTime() > now.getTime() - WAIT || (user.mailedAt && user.mailedAt.getTime() > now.getTime() - GAP)) continue;
+    const brand = await brandOf(user.orgId);
     await db.transaction(async (tx) => {
       const mine = await tx.update(notices).set({ emailedAt: now }).where(and(inArray(notices.id, list.map((n) => n.id)), isNull(notices.emailedAt), isNull(notices.readAt))).returning({ id: notices.id });
       const items = list.filter((n) => mine.some((m) => m.id === n.id)).reverse(); // Newest first.
       if (!items.length) return;
-      await tx.insert(emails).values({ userId: user.id, ...newsEmail(items, user.role), nextTryAt: now });
+      await tx.insert(emails).values({ userId: user.id, ...newsEmail(items, user.role, brand), nextTryAt: now });
       await tx.update(users).set({ mailedAt: now }).where(eq(users.id, user.id));
       queued++;
     });
@@ -142,8 +162,9 @@ export async function emailInvite(viewer: Viewer, token: string, url: string): P
       throw error;
     }
   }
+  const brand = await brandOf(invite.orgId);
   const [subject, intro, label] = invite.returning
-    ? ["Choose a new password for 7DOT Teams", "Use this link to choose a new password. If you didn’t expect it, you can ignore this email.", "Choose a password"]
+    ? [`Choose a new password for ${brandName(brand)}`, "Use this link to choose a new password. If you didn’t expect it, you can ignore this email.", "Choose a password"]
     : invite.lead
       ? [`${viewer.name} sent you a quotation`, `It’s from ${invite.orgName}. Choose a password to read it, then accept or decline it there.`, "Read the quotation"]
     : invite.role === "client"
@@ -153,7 +174,7 @@ export async function emailInvite(viewer: Viewer, token: string, url: string): P
   try {
     await deliver({
       id: randomUUID(), to: invite.email, subject, replyTo: canReach(viewer.email) ? viewer.email : undefined,
-      text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(`${heading(subject)}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, label)}`, footer),
+      text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(brand, `${heading(subject)}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, label)}`, footer),
     });
     return { emailed: invite.email };
   } catch (error) {
@@ -170,9 +191,10 @@ export async function emailReset(email: string, urlFor: (token: string) => strin
   const url = urlFor(reset.token);
   const intro = "Someone asked for a new password for your account. If it was you, use this link to choose one.";
   const footer = "The link works once, for one hour. If you didn’t ask for it, ignore this email. Your password stays the same.";
-  const subject = "Choose a new password for 7DOT Teams";
+  const brand = await brandFor(reset.email);
+  const subject = `Choose a new password for ${brandName(brand)}`;
   try {
-    await deliver({ id: randomUUID(), to: reset.email, subject, text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(`${heading("Choose a new password")}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, "Choose a new password")}`, footer) });
+    await deliver({ id: randomUUID(), to: reset.email, subject, text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(brand, `${heading("Choose a new password")}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, "Choose a new password")}`, footer) });
   } catch (error) {
     if (!(error instanceof MailError)) throw error;
     console.error("A new password link wasn’t emailed:", error.message);
@@ -187,10 +209,10 @@ export async function emailSignUp(email: string, urlFor: (token: string) => stri
   if (!mailReady() || !canReach(email)) return;
   const token = await createSignUp(email);
   const [subject, intro, url, label, footer] = token
-    ? ["Create your agency on 7DOT Teams", "Use this link to name your agency and choose a password.", urlFor(token), "Create my agency", "The link works once, for 24 hours. If you didn’t ask for it, ignore this email. Nothing is created until it’s opened and filled in."]
-    : ["You already have a 7DOT Teams account", "Someone, probably you, asked to create an agency with this address, but it already has an account. Sign in with it, or choose a new password if you forgot yours. If someone invited you, use the link they sent. To run an agency of your own as well, sign up with a different address.", link("/sign-in"), "Sign in", "If you didn’t ask for this, ignore this email. Nothing has changed."];
+    ? [`Create your agency on ${PLATFORM}`, "Use this link to name your agency and choose a password.", urlFor(token), "Create my agency", "The link works once, for 24 hours. If you didn’t ask for it, ignore this email. Nothing is created until it’s opened and filled in."]
+    : [`You already have a ${PLATFORM} account`, "Someone, probably you, asked to create an agency with this address, but it already has an account. Sign in with it, or choose a new password if you forgot yours. If someone invited you, use the link they sent. To run an agency of your own as well, sign up with a different address.", link("/sign-in"), "Sign in", "If you didn’t ask for this, ignore this email. Nothing has changed."];
   try {
-    await deliver({ id: randomUUID(), to: email, subject, text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(`${heading(subject)}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, label)}`, footer) });
+    await deliver({ id: randomUUID(), to: email, subject, text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(null, `${heading(subject)}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, label)}`, footer) });
   } catch (error) {
     if (!(error instanceof MailError)) throw error;
     console.error("A sign-up link wasn’t emailed:", error.message);
@@ -200,10 +222,11 @@ export async function emailSignUp(email: string, urlFor: (token: string) => stri
 /** Tells someone their password was changed, in case it wasn't them. */
 export async function emailPasswordChanged(to: string): Promise<void> {
   if (!mailReady() || !canReach(to)) return;
-  const subject = "Your 7DOT Teams password was changed";
+  const brand = await brandFor(to);
+  const subject = `Your ${brandName(brand)} password was changed`;
   const intro = "If it was you, there’s nothing to do. If it wasn’t, choose a new one now. That signs everyone else out.";
   try {
-    await deliver({ id: randomUUID(), to, subject, text: `${subject}\n\n${intro}\n\n${link("/forgot")}\n`, html: layout(`${heading("Your password was changed")}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(link("/forgot"), "It wasn’t me")}`, "This is always sent when a password changes.") });
+    await deliver({ id: randomUUID(), to, subject, text: `${subject}\n\n${intro}\n\n${link("/forgot")}\n`, html: layout(brand, `${heading("Your password was changed")}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(link("/forgot"), "It wasn’t me")}`, "This is always sent when a password changes.") });
   } catch (error) {
     if (!(error instanceof MailError)) throw error;
     console.error("The news about a changed password wasn’t emailed:", error.message);
@@ -225,9 +248,10 @@ export async function setMail(viewer: Viewer, kind: "work" | "attendance", on: b
 
 export async function sendTest(viewer: Viewer): Promise<void> {
   ownerOnly(viewer);
+  const brand = await brandOf(viewer.orgId);
   const words = "Email works. Your team and clients will get their news like this.";
   try {
-    await deliver({ id: randomUUID(), to: viewer.email, subject: "A test from 7DOT Teams", text: `${words}\n`, html: layout(`${heading("Email works")}<p style="margin:0;color:#3f514a">Your team and clients will get their news like this.</p>${buttonTo(link("/inbox"), "Open 7DOT Teams")}`, "You asked for this test.") });
+    await deliver({ id: randomUUID(), to: viewer.email, subject: `A test from ${brandName(brand)}`, text: `${words}\n`, html: layout(brand, `${heading("Email works")}<p style="margin:0;color:#3f514a">Your team and clients will get their news like this.</p>${buttonTo(link("/inbox"), `Open ${brandName(brand)}`)}`, "You asked for this test.") });
   } catch (error) {
     if (error instanceof MailError) throw new UserError(error.message);
     throw error;

@@ -1,9 +1,10 @@
 import "server-only";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
-import { clientLogins, invites, organisations, sessions, signInAttempts, users, workspaces } from "@/db/schema";
+import { clientLogins, invites, logos, organisations, sessions, signInAttempts, users, workspaces } from "@/db/schema";
 import { NEW_AGENCY_MB } from "@/lib/labels";
 import { NotFoundError, UserError } from "./errors";
+import type { NewLogo } from "./input";
 import { hashPassword, hashToken, newToken, verifyPassword } from "./passwords";
 
 const DAY = 86_400_000;
@@ -168,12 +169,13 @@ export async function acceptInvite(token: string, password: string, from: Visito
   });
 }
 
-type NewAgency = { name: string; owner: string; email: string; timezone: string; passwordHash?: string };
+type NewAgency = { name: string; owner: string; email: string; timezone: string; passwordHash?: string; logo?: NewLogo | null };
 
 /** A new agency with its owner. The first one here runs the website, and the others get a limit for their files. */
-export async function addAgency(tx: Tx, { name, owner, email, timezone, passwordHash }: NewAgency): Promise<string> {
+export async function addAgency(tx: Tx, { name, owner, email, timezone, passwordHash, logo }: NewAgency): Promise<string> {
   const first = !(await tx.$count(organisations));
   const [org] = await tx.insert(organisations).values({ name, timezone, runsSite: first, storageLimitMb: first ? null : NEW_AGENCY_MB }).returning();
+  if (logo) await tx.insert(logos).values({ orgId: org!.id, ...logo });
   const [user] = await tx.insert(users).values({ orgId: org!.id, name: owner, email: email.trim().toLowerCase(), role: "owner", passwordHash }).returning();
   return user!.id;
 }

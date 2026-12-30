@@ -1,4 +1,4 @@
-# 7DOT Teams
+# Skylvo
 
 A workspace for each client, with tasks, documents and requirements, and switches for who on the team can see what.
 
@@ -38,7 +38,7 @@ The first agency made here runs the website (see "Letting other agencies join").
 Anyone can run their own agency here, once the owner of the first agency switches on "Anyone can create an agency" in Settings. It's off to begin with, and needs email.
 
 1. They choose "Create your agency" on the sign-in page and enter their email.
-2. The emailed link works once, for 24 hours. There they name the agency and choose a password. Nothing exists before that, so nobody can sign up with someone else's address.
+2. The emailed link works once, for 24 hours. There they name the agency, add its logo if they like, and choose a password. Nothing exists before that, so nobody can sign up with someone else's address.
 3. They start with an empty agency of their own, and add clients and invite people like any other owner.
 
 Agencies never see each other. The first agency runs the website: its owner sees the others' names, owners' emails and how much they use, but nothing of their clients or work. They can pause an agency, which shuts everyone in it out and deletes nothing. Only they see backups and errors (`src/server/site.ts`).
@@ -49,7 +49,17 @@ What keeps strangers from using up what everyone shares:
 - 100 MB of files for each new agency, across all its clients (`NEW_AGENCY_MB` in `src/lib/labels.ts`).
 - 30 emailed invites a day for each new agency. After that the owner still gets the links to send themselves.
 
-One email address has one account, so someone who is in one agency needs another address for a second. Invoices follow Indian GST and need a GSTIN, and only the first agency's carry a logo. `tests/sign-up.test.ts` covers all of this.
+One email address has one account, so someone who is in one agency needs another address for a second. Invoices follow Indian GST and need a GSTIN, and carry the agency's logo once it has uploaded one. `tests/sign-up.test.ts` covers all of this.
+
+## Names and logos
+
+Skylvo shows its own name until the app knows which agency someone belongs to. From then on they see that agency's name and logo in the app, on invites, on the browser tab, in emails and on invoices. An agency without a logo goes by its name. The owner changes both in Settings.
+
+- **Before signing in**, a device shows the agency it last belonged to. Each agency also has a link of its own to share, `/at/<agency>`, for devices that are new to it. Both only change how the page looks: anyone can still sign in there.
+- **Any picture will do.** The browser cuts off empty edges and makes a small PNG of it, and the server accepts nothing else (`src/components/logo-field.tsx`, `src/server/input.ts`). Logos are in the database, so they're in every backup.
+- **Still Skylvo's own**: signing up, the name under the icon when someone adds the app to their phone's home screen, and the sender's name on emails, which is `MAIL_FROM`.
+
+`tests/brand.test.ts` covers this. The platform's name is in one place, `src/lib/brand.ts`.
 
 ## Who sees what
 
@@ -162,7 +172,7 @@ Without any settings, the app works as before and sends nothing. To turn email o
 **With Gmail** (good for trying it out). In the Google account, turn on 2-Step Verification, then create an app password. Your normal password won't work.
 
 ```
-MAIL_FROM="7DOT Teams <you@gmail.com>"
+MAIL_FROM="Skylvo <you@gmail.com>"
 SMTP_HOST=smtp.gmail.com
 SMTP_USER=you@gmail.com
 SMTP_PASSWORD=the 16 letters, without spaces
@@ -173,7 +183,7 @@ Any other mailbox works the same way. Add `SMTP_PORT` if it isn't 465.
 **With [Resend](https://resend.com)** (better for the real website). Add your own domain there first, then:
 
 ```
-MAIL_FROM="7DOT Teams <teams@yourdomain.com>"
+MAIL_FROM="Skylvo <teams@yourdomain.com>"
 RESEND_API_KEY=re_...
 ```
 

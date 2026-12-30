@@ -77,7 +77,7 @@ export async function lastBackup(viewer: Viewer) {
 export async function restoreDatabase(bytes: Uint8Array, into?: Db): Promise<{ madeAt: string; tables: number }> {
   let saved: Saved | undefined;
   try { saved = JSON.parse(gunzipSync(bytes).toString("utf8")) as Saved; } catch { /* Said below. */ }
-  if (saved?.version !== 1 || !Array.isArray(saved.tables)) throw new Error("This isn’t a backup of 7DOT Teams, or the file is damaged.");
+  if (saved?.version !== 1 || !Array.isArray(saved.tables)) throw new Error("This isn’t a backup of Skylvo, or the file is damaged.");
   const db = into ?? await getDb();
   if (await db.$count(organisations)) throw new Error("This database already has an agency in it, so nothing was changed. Restore into an empty one.");
   await db.transaction(async (tx) => {

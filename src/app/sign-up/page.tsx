@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { signUpAction } from "@/app/actions";
+import { brandMetadata } from "@/components/brand-metadata";
 import { ActionForm, Submit } from "@/components/forms";
 import { Field, field } from "@/components/ui";
 import { Welcome } from "@/components/welcome";
 import { canSignUp } from "@/server/sign-up";
 
-export const metadata: Metadata = { title: "Create your agency" };
+/** Always Skylvo’s own page: whoever opens it wants an agency of their own. */
+export const metadata: Metadata = brandMetadata(null, "Create your agency");
 
 const toSignIn = <p className="mt-5"><Link href="/sign-in" className="font-medium text-action underline underline-offset-4">Already have an account? Sign in</Link></p>;
 

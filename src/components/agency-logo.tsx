@@ -1,5 +1,5 @@
-/** The agency's own logo, for its quotations and invoices. The app itself uses the 7DOT Teams logo. Redrawn from a small picture so that it prints sharply. */
-export function AgencyLogo({ className }: { className?: string }) {
+/** 7DOT's own logo, for its quotations and invoices until it uploads one in Settings. Redrawn from a small picture so that it prints sharply. */
+export function SevenDotLogo({ className }: { className?: string }) {
   return (
     <svg viewBox="28 26 1190 424" role="img" aria-label="7Dot" className={className}>
       <g fill="#8e1519"><circle cx="194.500" cy="194" r="162" /><circle cx="436" cy="191.500" r="34" /><circle cx="382.500" cy="391" r="54.500" /></g>

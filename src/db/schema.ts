@@ -29,6 +29,17 @@ export const organisations = pgTable("organisations", {
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("organisations_one_runs_site").on(t.runsSite).where(sql`${t.runsSite}`)]);
 
+/** An agency's own logo, shown in place of the platform's. A small PNG as base64, so that it's part of every backup. */
+export const logos = pgTable("logos", {
+  orgId: uuid("org_id").primaryKey().references(() => organisations.id, { onDelete: "cascade" }),
+  png: text("png").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  /** A pale logo, which needs something dark behind it. */
+  light: boolean("light").notNull().default(false),
+  savedAt: at("saved_at").notNull().defaultNow(),
+});
+
 /** Someone who wants their own agency, until they open the emailed link. No account exists before that, so nobody can sign up as someone else. */
 export const signUps = pgTable("sign_ups", {
   tokenHash: text("token_hash").primaryKey(),

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { COLOURS, PRIORITIES, STATUSES } from "@/lib/labels";
 import { GST_RATES, lineSums, METHODS, MOST_LINES, MOST_PER_LINE, readHundredths, STATES, validGstin } from "@/lib/billing";
+import { LOGO_SIZE, MAX_LOGO_BYTES } from "@/lib/brand";
 import { shiftMinutes } from "@/lib/shifts";
 import { UserError } from "./errors";
 
@@ -75,7 +76,24 @@ export const agencyName = line("the agency’s name", 80);
 const timezone = z.string().default("").transform((zone) => {
   try { return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone; } catch { return "Asia/Kolkata"; }
 });
-export const signUpInput = z.object({ agency: agencyName, name: ownName, password: z.string().default(""), timezone });
+/** The browser turns whatever was chosen into a small PNG. Nothing else is accepted, so a logo can never be a page or a script. */
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const png = z.string().default("").transform((value, ctx) => {
+  if (!value) return null;
+  const START = "data:image/png;base64,";
+  const bytes = value.startsWith(START) && value.length < MAX_LOGO_BYTES * 1.4 ? Buffer.from(value.slice(START.length), "base64") : null;
+  if (bytes && bytes.length > 32 && bytes.length <= MAX_LOGO_BYTES && bytes.subarray(0, 8).equals(PNG) && bytes.toString("latin1", 12, 16) === "IHDR") {
+    const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+    if (width > 0 && height > 0 && width <= LOGO_SIZE.width && height <= LOGO_SIZE.height) return { png: bytes.toString("base64"), width, height };
+  }
+  ctx.addIssue({ code: "custom", message: "That logo didn’t come through. Choose the picture again." });
+  return z.NEVER;
+});
+const logoFields = { logo: png, logoLight: z.string().default("") };
+const withLight = <T extends { logo: z.output<typeof png>; logoLight: string }>({ logo, logoLight, ...rest }: T) => ({ ...rest, logo: logo && { ...logo, light: logoLight === "yes" } });
+export const logoInput = z.object(logoFields).transform(withLight);
+export type NewLogo = NonNullable<z.output<typeof logoInput>["logo"]>;
+export const signUpInput = z.object({ agency: agencyName, name: ownName, password: z.string().default(""), timezone, ...logoFields }).transform(withLight);
 
 const gstin = z.string().trim().toUpperCase().refine(validGstin, "That GSTIN isn’t right. It has 15 characters, like 27AAPFU0939F1ZV. Check it against the registration certificate.");
 const digits = (label: string, most: number) => z.string().transform((typed, ctx) => {

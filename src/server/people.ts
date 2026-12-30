@@ -15,7 +15,7 @@ const status = (u: { passwordHash: string | null; disabledAt: Date | null }) =>
 
 export async function refuseIfTaken(tx: Db | Tx, email: string, except?: string): Promise<void> {
   const [taken] = await tx.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, email));
-  if (taken && taken.id !== except) throw new UserError("Someone already uses that email on 7DOT Teams. Every account needs its own.");
+  if (taken && taken.id !== except) throw new UserError("Someone already uses that email here. Every account needs its own.");
 }
 
 async function createPerson(tx: Db | Tx, viewer: Viewer, person: { name: string; email: string; role: "member" | "client"; jobTitle?: string | null }) {

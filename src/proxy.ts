@@ -22,5 +22,5 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-// Downloads set a stricter policy of their own.
-export const config = { matcher: "/((?!files/|_next/static|_next/image).*)" };
+// Downloads and logos set a stricter policy of their own.
+export const config = { matcher: "/((?!files/|logo/|_next/static|_next/image).*)" };

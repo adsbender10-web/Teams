@@ -8,6 +8,7 @@ import { COLOURS } from "@/lib/labels";
 import { createInvite, type Viewer } from "./accounts";
 import { open, ownerOnly } from "./access";
 import { record } from "./activity";
+import { brandOf } from "./brand";
 import { NotFoundError, UserError } from "./errors";
 import { billingInput, billInput, buyerInput, email as emailInput, leadInput, makeClientInput, parse, paymentInput, reasonInput } from "./input";
 import { notify, tellClient } from "./notices";
@@ -219,10 +220,11 @@ export async function getBill(viewer: Viewer, id: string) {
   const linked = and(eq(bills.orgId, viewer.orgId), ne(bills.status, "draft"), bill.kind === "quotation" ? eq(bills.quotationId, id) : eq(bills.id, bill.quotationId ?? id));
   const [other] = bill.kind === "invoice" && !bill.quotationId ? [] : await db.select({ id: bills.id, number: bills.number }).from(bills).where(linked);
   if (viewer.role === "client" && !bill.seenAt) await db.update(bills).set({ seenAt: new Date() }).where(and(eq(bills.id, id), isNull(bills.seenAt)));
-  // The logo in the app is the one of the agency that runs the website. Every other agency goes by its name.
-  const [org] = await db.select({ logo: organisations.runsSite }).from(organisations).where(eq(organisations.id, viewer.orgId));
+  const logo = (await brandOf(viewer.orgId))?.logo ?? null;
+  // 7DOT runs the website, and its logo was on invoices before anyone could upload one.
+  const [org] = await db.select({ runsSite: organisations.runsSite }).from(organisations).where(eq(organisations.id, viewer.orgId));
   return {
-    bill, logo: org!.logo, workspace: workspace!, login: login ?? null, seller, buyer, payments: received, paid: paidSoFar, balance: bill.total - paidSoFar, other: other ?? null,
+    bill, logo, sevenDot: !logo && org!.runsSite, workspace: workspace!, login: login ?? null, seller, buyer, payments: received, paid: paidSoFar, balance: bill.total - paidSoFar, other: other ?? null,
     state: stateOf({ ...bill, paid: paidSoFar }, dayIn(viewer.timezone)), sums: totals(bill.lines, !seller || !buyer || seller.state === buyer.state),
   };
 }

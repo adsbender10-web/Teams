@@ -66,7 +66,7 @@ afterAll(() => { server.close(); });
 beforeEach(async () => {
   got.length = 0;
   refuse = false;
-  vi.stubEnv("MAIL_FROM", "7DOT Teams <teams@mail-check.dev>");
+  vi.stubEnv("MAIL_FROM", "Skylvo <teams@mail-check.dev>");
   vi.stubEnv("SMTP_HOST", "127.0.0.1");
   vi.stubEnv("SMTP_PORT", String((server.address() as AddressInfo).port));
   const db = await getDb();
@@ -244,14 +244,14 @@ describe("Resend", () => {
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => { calls.push({ url, init }); return Response.json({ id: "1" }); });
     await sendTest(a.owner);
     expect(calls[0]!.url).toBe("https://api.resend.com/emails");
-    expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({ from: "7DOT Teams <teams@mail-check.dev>", to: [real("atul")], subject: "A test from 7DOT Teams" });
+    expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({ from: "Skylvo <teams@mail-check.dev>", to: [real("atul")], subject: `A test from ${a.owner.orgName}` });
     vi.stubGlobal("fetch", async () => Response.json({ message: "The domain is not verified." }, { status: 403 }));
     await expect(sendTest(a.owner)).rejects.toThrow("The domain is not verified.");
   });
 });
 
 it("escapes what people typed", () => {
-  const mail = newsEmail([{ title: `<img src=x onerror="a">`, detail: "<b>&", href: `/w/1"><script>` }], "member");
+  const mail = newsEmail([{ title: `<img src=x onerror="a">`, detail: "<b>&", href: `/w/1"><script>` }], "member", null);
   expect(mail.html).not.toMatch(/<img|<script|<b>&/);
 });
 
