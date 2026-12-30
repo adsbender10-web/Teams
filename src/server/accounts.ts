@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
 import { clientLogins, invites, organisations, sessions, signInAttempts, users, workspaces } from "@/db/schema";
+import { NEW_AGENCY_MB } from "@/lib/labels";
 import { NotFoundError, UserError } from "./errors";
 import { hashPassword, hashToken, newToken, verifyPassword } from "./passwords";
 
@@ -35,21 +36,21 @@ export async function viewerForToken(token: string | undefined): Promise<Viewer 
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .innerJoin(organisations, eq(organisations.id, users.orgId))
-    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date()), isNull(users.disabledAt)));
+    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date()), isNull(users.disabledAt), isNull(organisations.pausedAt)));
   return row ?? null;
 }
 
 /** Where a request comes from: the internet address, only used to slow down guessing, and the kind of device. */
 export type Visitor = { ip?: string; device?: string };
 
-async function startSession(db: Db | Tx, userId: string, device?: string): Promise<string> {
+export async function startSession(db: Db | Tx, userId: string, device?: string): Promise<string> {
   const token = newToken();
   await db.insert(sessions).values({ tokenHash: hashToken(token), userId, device, expiresAt: new Date(Date.now() + SESSION_DAYS * DAY) });
   return token;
 }
 
 /** Counts the try before checking the password, so parallel guesses cannot slip past the limit. */
-async function countTry(db: Db, key: string, most = TRIES, within = TRY_WINDOW): Promise<void> {
+export async function countTry(db: Db, key: string, most = TRIES, within = TRY_WINDOW): Promise<void> {
   const now = new Date();
   const resetsAt = new Date(now.getTime() + within);
   const [row] = await db
@@ -79,6 +80,8 @@ export async function signIn(email: string, password: string, from: Visitor = {}
   const [user] = await db.select().from(users).where(eq(sql`lower(${users.email})`, address));
   const correct = await verifyPassword(password, user?.passwordHash);
   if (!user || !correct || user.disabledAt) throw new UserError("That email and password don’t match.");
+  const [org] = await db.select({ pausedAt: organisations.pausedAt }).from(organisations).where(eq(organisations.id, user.orgId));
+  if (org?.pausedAt) throw new UserError("Your agency’s account is paused. Nothing in it was deleted. Contact the people who run this website.");
   await db.delete(signInAttempts).where(eq(signInAttempts.key, key));
   if (place) await db.update(signInAttempts).set({ count: sql`greatest(${signInAttempts.count} - 1, 0)` }).where(eq(signInAttempts.key, place)); // Only wrong tries add up.
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
@@ -138,7 +141,7 @@ export async function readInvite(token: string) {
     .from(invites)
     .innerJoin(users, eq(users.id, invites.userId))
     .innerJoin(organisations, eq(organisations.id, users.orgId))
-    .where(and(eq(invites.tokenHash, hashToken(token)), gt(invites.expiresAt, new Date()), isNull(users.disabledAt)));
+    .where(and(eq(invites.tokenHash, hashToken(token)), gt(invites.expiresAt, new Date()), isNull(users.disabledAt), isNull(organisations.pausedAt)));
   return row ?? null;
 }
 
@@ -165,9 +168,15 @@ export async function acceptInvite(token: string, password: string, from: Visito
   });
 }
 
-/** A new agency with its owner. Returns the token for the link where the owner chooses a password. */
-export async function createAgency(tx: Tx, agency: { name: string; owner: string; email: string; timezone: string }): Promise<string> {
-  const [org] = await tx.insert(organisations).values({ name: agency.name, timezone: agency.timezone }).returning();
-  const [owner] = await tx.insert(users).values({ orgId: org!.id, name: agency.owner, email: agency.email.trim().toLowerCase(), role: "owner" }).returning();
-  return createInvite(tx, owner!.id);
+type NewAgency = { name: string; owner: string; email: string; timezone: string; passwordHash?: string };
+
+/** A new agency with its owner. The first one here runs the website, and the others get a limit for their files. */
+export async function addAgency(tx: Tx, { name, owner, email, timezone, passwordHash }: NewAgency): Promise<string> {
+  const first = !(await tx.$count(organisations));
+  const [org] = await tx.insert(organisations).values({ name, timezone, runsSite: first, storageLimitMb: first ? null : NEW_AGENCY_MB }).returning();
+  const [user] = await tx.insert(users).values({ orgId: org!.id, name: owner, email: email.trim().toLowerCase(), role: "owner", passwordHash }).returning();
+  return user!.id;
 }
+
+/** Returns the token for the link where the owner chooses a password. */
+export const createAgency = async (tx: Tx, agency: NewAgency): Promise<string> => createInvite(tx, await addAgency(tx, agency));

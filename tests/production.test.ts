@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { GET as health } from "@/app/api/health/route";
 import { getDb } from "@/db";
 import { everyMinute } from "@/db/every-minute";
-import { activity, attendance, backups, bills, invites, problems, sessions, signInAttempts, users } from "@/db/schema";
+import { activity, attendance, backups, bills, invites, organisations, problems, sessions, signInAttempts, users } from "@/db/schema";
 import { momentWithin } from "@/lib/dates";
 import { deviceName } from "@/lib/device";
 import { countReset, readInvite, signIn, viewerForToken } from "@/server/accounts";
@@ -20,7 +20,10 @@ import { agency, file, join, PASSWORD } from "./setup";
 
 let a: Awaited<ReturnType<typeof agency>>;
 let b: Awaited<ReturnType<typeof agency>>;
-beforeAll(async () => { [a, b] = [await agency(), await agency("Other")]; });
+beforeAll(async () => {
+  [a, b] = [await agency(), await agency("Other")];
+  await (await getDb()).update(organisations).set({ runsSite: true }).where(eq(organisations.id, a.owner.orgId));
+});
 const hidden = (promise: Promise<unknown>) => expect(promise).rejects.toThrow(NotFoundError);
 
 describe("guessing from one place", () => {
@@ -157,7 +160,7 @@ describe("problems", () => {
     const list = await recentProblems(a.owner);
     expect(list.find((p) => p.place === "/w/[id]/tasks")).toMatchObject({ count: 2, what: "Error: invalid input syntax for type uuid: …" });
     expect(JSON.stringify(list)).not.toMatch(/hunter2|@test/);
-    await hidden(recentProblems(a.ekansh));
+    for (const who of [a.ekansh, b.owner]) await hidden(recentProblems(who));
   });
 });
 
@@ -208,7 +211,7 @@ describe("backups", () => {
     expect(KEEP_DAYS).toBe(14);
     expect((await (await getDb()).select().from(backups)).map((d) => d.day).sort()).toEqual(["2027-02-01", "2027-02-14"]);
     expect((await lastBackup(a.owner))!.size).toBeGreaterThan(500);
-    await hidden(lastBackup(a.ekansh));
+    for (const who of [a.ekansh, b.owner]) await hidden(lastBackup(who));
   });
 
   it("try again after one that broke off", async () => {
@@ -232,7 +235,7 @@ describe("backups", () => {
     const read = (bytes: Buffer) => (JSON.parse(gunzipSync(bytes).toString()) as { tables: { name: string; rows: string }[] }).tables;
     const names = read(copy).map((t) => t.name);
     for (const kept of ["users", "tasks", "vault_items", "bills", "payments"]) expect(names).toContain(kept);
-    for (const left of ["sessions", "invites", "emails", "problems"]) expect(names).not.toContain(left);
+    for (const left of ["sessions", "invites", "sign_ups", "emails", "problems"]) expect(names).not.toContain(left);
     await expect(restoreDatabase(copy)).rejects.toThrow(/already has an agency/);
     await expect(restoreDatabase(Buffer.from("not a backup"))).rejects.toThrow(/isn’t a backup/);
 

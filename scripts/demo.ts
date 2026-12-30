@@ -30,7 +30,7 @@ if ((await db.select({ id: organisations.id }).from(organisations).limit(1)).len
 }
 
 const join = async (token: string) => (await viewerForToken(await acceptInvite(token, crypto.randomUUID())))!;
-const [org] = await db.insert(organisations).values({ name: "7DOT" }).returning();
+const [org] = await db.insert(organisations).values({ name: "7DOT", runsSite: true }).returning();
 const [boss] = await db.insert(users).values({ orgId: org!.id, name: "Atul", email: "atul@demo.example", role: "owner" }).returning();
 const atul = await join(await createInvite(db, boss!.id));
 const invite = async (name: string, jobTitle: string) => join(await inviteMember(atul, { name, email: `${name.toLowerCase()}@demo.example`, jobTitle }));

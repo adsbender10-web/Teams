@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
-import { moveTaskAction, sendTestAction, setMailAction, setRemindersAction, setStageAction, setSwitchAction } from "@/app/actions";
+import { moveTaskAction, sendTestAction, setMailAction, setRemindersAction, setSignUpsAction, setStageAction, setSwitchAction } from "@/app/actions";
 import { STAGES, STAGE_LABEL, STATUSES, STATUS_LABEL, type Stage, type Status } from "@/lib/labels";
 import { button, cx } from "./ui";
 
@@ -73,12 +73,16 @@ export function ReminderSwitch({ on, label }: { on: boolean; label: string }) {
   return <Switch on={on} label={label} save={setRemindersAction} />;
 }
 
+export function SignUpSwitch({ on, label }: { on: boolean; label: string }) {
+  return <Switch on={on} label={label} save={setSignUpsAction} />;
+}
+
 function Switch({ on, label, save }: { on: boolean; label: string; save: (on: boolean) => Promise<{ error?: string }> }) {
   const { shown, error, run } = useChange(on);
   return (
     <button type="button" role="switch" aria-checked={shown} aria-label={label} title={error}
       onClick={() => run(!shown, () => save(!shown))}
-      className={cx("inline-flex h-5.5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors", shown ? "bg-action" : "bg-[#8b9b94]", error && "ring-2 ring-alert ring-offset-2")}>
+      className={cx("relative inline-flex h-5.5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors after:absolute after:-inset-3" /* Easier to hit with a thumb. */, shown ? "bg-action" : "bg-[#8b9b94]", error && "ring-2 ring-alert ring-offset-2")}>
       <span className={cx("size-4.5 rounded-full bg-white transition-transform", shown && "translate-x-3.5")} />
     </button>
   );

@@ -3,8 +3,8 @@ import { desc, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { problems } from "@/db/schema";
 import type { Viewer } from "./accounts";
-import { ownerOnly } from "./access";
 import { hashToken } from "./passwords";
+import { siteOnly } from "./site";
 
 const KEEP = 30 * 86_400_000;
 
@@ -29,7 +29,7 @@ export async function noteProblem(place: string, error: unknown): Promise<void> 
 }
 
 export async function recentProblems(viewer: Viewer) {
-  ownerOnly(viewer);
+  await siteOnly(viewer);
   const db = await getDb();
   return db.select().from(problems).orderBy(desc(problems.lastAt)).limit(10);
 }

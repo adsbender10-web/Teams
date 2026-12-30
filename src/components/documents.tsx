@@ -36,7 +36,7 @@ function ChangeLimit({ workspaceId, client, storage: { used, limitMb, choices, e
         <Field label="Files can take up to" hint={`${client} uses ${fileSize(used)} now, counting older versions. If you go below that, nothing is deleted, but nobody can add files here.`}>
           <select name="limit" defaultValue={limitMb} className={field}>{choices.map((mb) => <option key={mb} value={mb}>{fileSize(mb * MB)}</option>)}</select>
         </Field>
-        {everyone && <p className="text-soft">All clients together use {fileSize(everyone.used)}{everyone.limit ? ` of the ${fileSize(everyone.limit)} this website can keep` : ""}, archived ones too.</p>}
+        {everyone && <p className="text-soft">All clients together use {fileSize(everyone.used)}{everyone.limit ? ` of the ${fileSize(everyone.limit)} you can keep` : ""}, archived ones too.</p>}
         <div className="flex justify-end gap-2"><Cancel /><Submit>Save limit</Submit></div>
       </ActionForm>
     </DialogButton>

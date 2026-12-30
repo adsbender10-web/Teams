@@ -2,14 +2,16 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { getDb } from "@/db";
-import { emails, members, notices, users, workspaces } from "@/db/schema";
+import { emails, members, notices, organisations, users, workspaces } from "@/db/schema";
 import { appUrl } from "@/lib/hosted";
 import { count } from "@/lib/labels";
-import { createReset, readInvite, type Viewer } from "./accounts";
+import { countTry, createReset, readInvite, type Viewer } from "./accounts";
 import { ownerOnly } from "./access";
 import { UserError } from "./errors";
 import { canReach, deliver, MailError, mailReady, testInbox } from "./mail";
 import { stillAllowed, stillThere } from "./notices";
+import { createSignUp } from "./sign-up";
+import { runsSite } from "./site";
 
 const MINUTE = 60_000;
 /** News waits a little, so several things become one email, and nothing is sent about what was read in the app meanwhile. */
@@ -20,6 +22,8 @@ const TOO_OLD = 12 * 60 * MINUTE;
 const RETRY_AFTER = [1, 5, 30, 120, 360].map((m) => m * MINUTE);
 const KEEP_FAILED = 7 * 24 * 60 * MINUTE;
 const MOST_ITEMS = 12;
+/** For an agency that signed up by itself. Otherwise a stranger could use this website’s mailbox to write to whole lists of people. */
+const INVITES_A_DAY = 30;
 
 type Role = Viewer["role"];
 type Item = { title: string; detail: string | null; href: string; client?: string | null };
@@ -71,6 +75,7 @@ export async function queueNews(now = new Date()): Promise<number> {
     user: { id: users.id, email: users.email, role: users.role, mailedAt: users.mailedAt },
   }).from(notices)
     .innerJoin(users, eq(users.id, notices.userId))
+    .innerJoin(organisations, and(eq(organisations.id, users.orgId), isNull(organisations.pausedAt)))
     .leftJoin(workspaces, eq(workspaces.id, notices.workspaceId))
     .leftJoin(members, and(eq(members.workspaceId, notices.workspaceId), eq(members.userId, users.id)))
     .where(and(
@@ -101,7 +106,8 @@ export async function sendQueued(now = new Date()): Promise<number> {
   const db = await getDb();
   await db.delete(emails).where(lt(emails.gaveUpAt, new Date(now.getTime() - KEEP_FAILED)));
   const waiting = await db.transaction(async (tx) => {
-    const due = await tx.select({ email: emails, to: users.email, disabledAt: users.disabledAt }).from(emails).innerJoin(users, eq(users.id, emails.userId))
+    const due = await tx.select({ email: emails, to: users.email, disabledAt: sql<Date | null>`coalesce(${users.disabledAt}, ${organisations.pausedAt})` }).from(emails)
+      .innerJoin(users, eq(users.id, emails.userId)).innerJoin(organisations, eq(organisations.id, users.orgId))
       .where(and(isNull(emails.gaveUpAt), lte(emails.nextTryAt, now))).orderBy(asc(emails.nextTryAt)).limit(20).for("update", { of: emails, skipLocked: true });
     for (const { email } of due) {
       await tx.update(emails).set({ tries: email.tries + 1, nextTryAt: new Date(now.getTime() + (RETRY_AFTER[email.tries] ?? RETRY_AFTER.at(-1)!)) }).where(eq(emails.id, email.id));
@@ -129,6 +135,13 @@ export async function emailInvite(viewer: Viewer, token: string, url: string): P
   ownerOnly(viewer);
   const invite = await readInvite(token);
   if (!invite || invite.orgId !== viewer.orgId || !mailReady() || !canReach(invite.email)) return {};
+  if (!(await runsSite(viewer))) {
+    try { await countTry(await getDb(), `invites:${viewer.orgId}`, INVITES_A_DAY, 24 * 60 * MINUTE); }
+    catch (error) {
+      if (error instanceof UserError) return { notEmailed: `Your agency has sent ${INVITES_A_DAY} invites in a day, the most it can.` };
+      throw error;
+    }
+  }
   const [subject, intro, label] = invite.returning
     ? ["Choose a new password for 7DOT Teams", "Use this link to choose a new password. If you didn’t expect it, you can ignore this email.", "Choose a password"]
     : invite.lead
@@ -163,6 +176,24 @@ export async function emailReset(email: string, urlFor: (token: string) => strin
   } catch (error) {
     if (!(error instanceof MailError)) throw error;
     console.error("A new password link wasn’t emailed:", error.message);
+  }
+}
+
+/**
+ * Emails a link to make an agency. An address that has an account already hears that instead, so only its own reader learns it.
+ * Nothing typed on the page is in it, so nobody can use this to send their own words to strangers.
+ */
+export async function emailSignUp(email: string, urlFor: (token: string) => string): Promise<void> {
+  if (!mailReady() || !canReach(email)) return;
+  const token = await createSignUp(email);
+  const [subject, intro, url, label, footer] = token
+    ? ["Create your agency on 7DOT Teams", "Use this link to name your agency and choose a password.", urlFor(token), "Create my agency", "The link works once, for 24 hours. If you didn’t ask for it, ignore this email. Nothing is created until it’s opened and filled in."]
+    : ["You already have a 7DOT Teams account", "Someone, probably you, asked to create an agency with this address, but it already has an account. Sign in with it, or choose a new password if you forgot yours. If someone invited you, use the link they sent. To run an agency of your own as well, sign up with a different address.", link("/sign-in"), "Sign in", "If you didn’t ask for this, ignore this email. Nothing has changed."];
+  try {
+    await deliver({ id: randomUUID(), to: email, subject, text: `${subject}\n\n${intro}\n\n${url}\n\n${footer}\n`, html: layout(`${heading(subject)}<p style="margin:0;color:#3f514a">${safe(intro)}</p>${buttonTo(url, label)}`, footer) });
+  } catch (error) {
+    if (!(error instanceof MailError)) throw error;
+    console.error("A sign-up link wasn’t emailed:", error.message);
   }
 }
 

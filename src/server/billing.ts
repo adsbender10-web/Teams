@@ -11,7 +11,7 @@ import { record } from "./activity";
 import { NotFoundError, UserError } from "./errors";
 import { billingInput, billInput, buyerInput, email as emailInput, leadInput, makeClientInput, parse, paymentInput, reasonInput } from "./input";
 import { notify, tellClient } from "./notices";
-import { inviteClientLogin } from "./people";
+import { inviteClientLogin, refuseIfTaken } from "./people";
 
 /**
  * Quotations and invoices. Who can do what, checked here for every one of them:
@@ -96,8 +96,7 @@ export async function createLead(viewer: Viewer, input: unknown): Promise<string
   const { email, ...data } = parse(leadInput, input);
   const db = await getDb();
   return db.transaction(async (tx) => {
-    const [taken] = await tx.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, email));
-    if (taken) throw new UserError("Someone already uses that email here.");
+    await refuseIfTaken(tx, email);
     const inUse = await tx.select({ colour: workspaces.colour }).from(workspaces).where(and(eq(workspaces.orgId, viewer.orgId), isNull(workspaces.archivedAt)));
     const colour = (COLOURS.find((c) => !inUse.some((w) => w.colour === c.value)) ?? COLOURS[inUse.length % COLOURS.length]!).value;
     const [lead] = await tx.insert(workspaces).values({ ...data, colour, orgId: viewer.orgId, contactEmail: email, lead: true }).returning({ id: workspaces.id });
@@ -220,8 +219,10 @@ export async function getBill(viewer: Viewer, id: string) {
   const linked = and(eq(bills.orgId, viewer.orgId), ne(bills.status, "draft"), bill.kind === "quotation" ? eq(bills.quotationId, id) : eq(bills.id, bill.quotationId ?? id));
   const [other] = bill.kind === "invoice" && !bill.quotationId ? [] : await db.select({ id: bills.id, number: bills.number }).from(bills).where(linked);
   if (viewer.role === "client" && !bill.seenAt) await db.update(bills).set({ seenAt: new Date() }).where(and(eq(bills.id, id), isNull(bills.seenAt)));
+  // The logo in the app is the one of the agency that runs the website. Every other agency goes by its name.
+  const [org] = await db.select({ logo: organisations.runsSite }).from(organisations).where(eq(organisations.id, viewer.orgId));
   return {
-    bill, workspace: workspace!, login: login ?? null, seller, buyer, payments: received, paid: paidSoFar, balance: bill.total - paidSoFar, other: other ?? null,
+    bill, logo: org!.logo, workspace: workspace!, login: login ?? null, seller, buyer, payments: received, paid: paidSoFar, balance: bill.total - paidSoFar, other: other ?? null,
     state: stateOf({ ...bill, paid: paidSoFar }, dayIn(viewer.timezone)), sums: totals(bill.lines, !seller || !buyer || seller.state === buyer.state),
   };
 }

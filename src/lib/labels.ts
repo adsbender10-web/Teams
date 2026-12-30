@@ -38,6 +38,8 @@ export const MAX_PARTS = Math.ceil(MAX_FILE_BYTES / PART_BYTES);
 
 /** What the owner can choose for one client. */
 export const LIMITS_MB = [100, 250, 500, 750, 1024, 2048, 5120, 10240] as const;
+/** What all files of an agency that signed up by itself may take, so one can't use up everyone's space. */
+export const NEW_AGENCY_MB = 100;
 /** From here on it says "almost full". */
 export const NEARLY_FULL = 0.9;
 

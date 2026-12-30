@@ -71,6 +71,11 @@ export const text = (label: string, max = 4000) => line(label, max);
 export const personInput = z.object({ name: line("their name", 80), email, jobTitle: optional(60) });
 export const ownName = line("your name", 80);
 export const agencyName = line("the agency’s name", 80);
+/** The browser says which time zone it's in. One this server doesn't know becomes India's, like everywhere else in the app. */
+const timezone = z.string().default("").transform((zone) => {
+  try { return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone; } catch { return "Asia/Kolkata"; }
+});
+export const signUpInput = z.object({ agency: agencyName, name: ownName, password: z.string().default(""), timezone });
 
 const gstin = z.string().trim().toUpperCase().refine(validGstin, "That GSTIN isn’t right. It has 15 characters, like 27AAPFU0939F1ZV. Check it against the registration certificate.");
 const digits = (label: string, most: number) => z.string().transform((typed, ctx) => {
