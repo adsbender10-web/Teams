@@ -29,12 +29,12 @@ export default async function MyBill({ params }: Params) {
   const [page, owner] = await Promise.all([orNotFound(getBill(viewer, id)), ownerName(viewer)]);
   const { bill: b, seller, payments, balance, state, other } = page;
   const today = dayIn(viewer.timezone);
-  const until = longDate(b.endsOn!, today);
+  const until = b.endsOn && longDate(b.endsOn, today);
   const says = {
-    waiting: `${owner} sent you this for ${money(b.total)}. You can accept it until ${until}.`,
+    waiting: `${owner} sent you this for ${money(b.total)}.${until ? ` You can accept it until ${until}.` : ""}`,
     expired: `The last day to accept this was ${until}. Ask ${owner} for a new one.`,
     accepted: "You accepted this.", declined: "You declined this.", withdrawn: `${owner} withdrew this.`,
-    due: `Please pay ${money(balance)} by ${until}.`, part: `${money(balance)} is still to be paid, by ${until}.`, overdue: `${money(balance)} was due on ${until}.`,
+    due: `Please pay ${money(balance)}${until ? ` by ${until}` : ""}.`, part: `${money(balance)} is still to be paid${until ? `, by ${until}` : ""}.`, overdue: `${money(balance)} was due on ${until}.`,
     paid: "This is paid. Thank you.", cancelled: "This was cancelled. You don’t need to pay it.", draft: "",
   }[state];
   return (
@@ -52,7 +52,7 @@ export default async function MyBill({ params }: Params) {
             {state === "waiting" && (
               <>
                 <DialogButton title="Decline this quotation?" trigger="Decline"><DeclineForm id={id} owner={owner} /></DialogButton>
-                <Confirm look="primary" confirmLook="primary" trigger="Accept" title={`Accept for ${money(b.total)}?`} message={`You’ll get the invoice straight away, ${b.dueDays ? `with ${count(b.dueDays, "day")} to pay it` : "to be paid today"}.`} confirm="Accept quotation" action={acceptQuotationAction} values={{ id }} />
+                <Confirm look="primary" confirmLook="primary" trigger="Accept" title={`Accept for ${money(b.total)}?`} message={`You’ll get the invoice straight away${b.dueDays === null ? "" : b.dueDays ? `, with ${count(b.dueDays, "day")} to pay it` : ", to be paid today"}.`} confirm="Accept quotation" action={acceptQuotationAction} values={{ id }} />
               </>
             )}
             {b.kind === "invoice" && balance > 0 && b.status === "sent" && seller?.upiId && <CopyButton text={seller.upiId}>Copy UPI ID</CopyButton>}

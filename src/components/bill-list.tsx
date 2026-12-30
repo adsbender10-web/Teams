@@ -13,9 +13,10 @@ export function StateMark({ state, className, mine }: { state: State; className?
 
 function when(b: BillRow, today: Day): string {
   if (b.state === "draft") return "Not sent yet";
-  if (b.state === "overdue") return `${count(daysBetween(b.endsOn!, today), "day")} late`;
-  if (b.state === "due" || b.state === "part") return b.endsOn === today ? "Pay by today" : `Pay by ${longDate(b.endsOn!, today)}`;
-  if (b.state === "waiting") return `Valid until ${longDate(b.endsOn!, today)}`;
+  if (!b.endsOn) return `Sent ${longDate(b.issuedOn!, today)}`;
+  if (b.state === "overdue") return `${count(daysBetween(b.endsOn, today), "day")} late`;
+  if (b.state === "due" || b.state === "part") return b.endsOn === today ? "Pay by today" : `Pay by ${longDate(b.endsOn, today)}`;
+  if (b.state === "waiting") return `Valid until ${longDate(b.endsOn, today)}`;
   return `Sent ${longDate(b.issuedOn!, today)}`;
 }
 

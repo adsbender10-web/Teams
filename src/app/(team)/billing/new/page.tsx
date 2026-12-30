@@ -6,9 +6,9 @@ import { BillEditor } from "@/components/bill-editor";
 import { LeadForm } from "@/components/billing-forms";
 import { DialogButton } from "@/components/forms";
 import { Dot, Empty } from "@/components/ui";
-import { KIND_LABEL } from "@/lib/billing";
+import { KIND_LABEL, taxKind, usualGst } from "@/lib/billing";
 import { addDays, dayIn } from "@/lib/dates";
-import { billable, billingDetails, buyerOf } from "@/server/billing";
+import { billable, billingDetails, buyerOf, sellerNow } from "@/server/billing";
 import { requireOwner } from "@/server/session";
 
 export const metadata: Metadata = { title: "New" };
@@ -41,13 +41,13 @@ export default async function NewBill({ searchParams }: { searchParams: Promise<
     );
   }
 
-  const buyer = await buyerOf(viewer, chosen.id);
+  const [seller, buyer] = await Promise.all([sellerNow(viewer), buyerOf(viewer, chosen.id)]);
   return (
     <div className="max-w-4xl px-5 py-7 lg:px-9">
       <h1 className="mb-6 text-[2rem] sm:text-[2.5rem]">New {what} <span className="ml-1 text-muted">{chosen.name}</span></h1>
-      <BillEditor kind={kind} workspaceId={chosen.id} today={today} back={kind === "quotation" ? "/billing/quotations" : "/billing"} sac={details?.sac ?? "998314"}
-        sameState={!details || !buyer || details.gstin.slice(0, 2) === buyer.state}
-        draft={{ title: chosen.project, lines: [], terms: details?.terms ?? null, validUntil: addDays(today, 15), dueDays: details?.dueDays ?? 7 }} />
+      <BillEditor kind={kind} workspaceId={chosen.id} today={today} back={kind === "quotation" ? "/billing/quotations" : "/billing"} sac={details?.sac ?? ""}
+        gst={usualGst(seller, buyer, viewer.timezone)} tax={taxKind(seller, buyer)}
+        draft={{ title: chosen.project, lines: [], terms: details?.terms ?? null, validUntil: addDays(today, 15), dueDays: details ? details.dueDays : 7 }} />
     </div>
   );
 }

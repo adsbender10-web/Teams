@@ -49,7 +49,7 @@ What keeps strangers from using up what everyone shares:
 - 100 MB of files for each new agency, across all its clients (`NEW_AGENCY_MB` in `src/lib/labels.ts`).
 - 30 emailed invites a day for each new agency. After that the owner still gets the links to send themselves.
 
-One email address has one account, so someone who is in one agency needs another address for a second. Invoices follow Indian GST and need a GSTIN, and carry the agency's logo once it has uploaded one. `tests/sign-up.test.ts` covers all of this.
+One email address has one account, so someone who is in one agency needs another address for a second. Invoices follow Indian GST for agencies that have a GSTIN, work without one too, and carry the agency's logo once it has uploaded one. `tests/sign-up.test.ts` covers all of this.
 
 ## Names and logos
 
@@ -122,7 +122,7 @@ The vault needs `https://`, or `localhost` while developing.
 
 The owner finds these under Billing. Clients have a Billing tab with their own. Team members never see any of it, and there is no switch for it.
 
-1. **Billing details** come first: business name, address, GSTIN, bank account, UPI ID, and the number the next invoice should have, to carry on from invoices made elsewhere.
+1. **Billing details** hold the business name, address, country, GSTIN or other tax number, bank account, UPI ID, and the number the next invoice should have, to carry on from invoices made elsewhere. None of it is required, and the same goes for the client’s details, the SAC code, the last day to pay and the client’s email. Whatever is empty is left out, and only what is filled in is checked. Sending needs a price and nothing else.
 2. **A quotation** goes to a client, or to a *lead*: someone who isn't a client yet. A lead gets a login that shows their quotations and invoices and nothing else. One button turns them into a client with a workspace.
 3. **Accepting it** makes the invoice and sends it straight away. Invoices can also be made by hand.
 4. **Payments** are noted by hand, in full or in part. Nothing is paid through this app. The invoice shows the bank details and a UPI code with the amount filled in.
@@ -132,9 +132,9 @@ How it's kept right:
 
 - Numbers are given out when something is sent, without gaps, and start again each April (`INV/26-27/0001`).
 - What was sent can't be changed, and it keeps the addresses and bank details of that day. An invoice is cancelled, not deleted.
-- CGST with SGST (or UTGST) within one state, IGST between states. Money is counted in whole paise, and the total is rounded to the nearest rupee. The sums are in `src/lib/billing.ts`.
+- Tax is one GST line. New lines start at 18%, or without GST for a client abroad, and each can be changed. Bills sent before this change keep the CGST with SGST, or IGST, they went out with. An agency outside India types its own tax rates. It’s only called a “Tax invoice” with a GSTIN on it. Money is counted in whole paise, and the total is rounded to the nearest rupee. The sums are in `src/lib/billing.ts`.
 
-Not covered: e-invoicing with an IRN, which is compulsory above a certain yearly turnover, clients in a Special Economic Zone or abroad, credit notes, and other currencies. Have an accountant look at the first invoice.
+Not covered: GST shown as CGST with SGST or as IGST, which the GST rules ask for on a registered business’s tax invoice, e-invoicing with an IRN, which is compulsory above a certain yearly turnover, clients in a Special Economic Zone, the export wording GST wants for clients abroad (add it under Terms), credit notes, and currencies other than rupees. Have an accountant look at the first invoice.
 
 ## Shifts and attendance
 

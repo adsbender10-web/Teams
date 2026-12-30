@@ -378,13 +378,18 @@ export const problems = pgTable("problems", {
   lastAt: at("last_at").notNull().defaultNow(),
 });
 
-/** What goes on the agency's quotations and invoices. Empty parts are asked for before the first one is sent. */
+/** What goes on the agency's quotations and invoices. Any of it can be empty, and is then left out. */
 export const billingSettings = pgTable("billing_settings", {
   orgId: uuid("org_id").primaryKey().references(() => organisations.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  address: text("address").notNull(),
-  /** The state is its first two digits. */
-  gstin: text("gstin").notNull(),
+  /** Empty means the agency's own name. */
+  name: text("name"),
+  address: text("address"),
+  /** Two letters, such as "IN". */
+  country: text("country"),
+  /** In India the two-digit GST code. Elsewhere just words. */
+  state: text("state"),
+  /** Elsewhere than in India, whatever number they pay tax under. */
+  gstin: text("gstin"),
   email: text("email"),
   phone: text("phone"),
   signatory: text("signatory"),
@@ -398,7 +403,7 @@ export const billingSettings = pgTable("billing_settings", {
   /** Filled in on each new quotation and invoice. */
   sac: text("sac"),
   terms: text("terms"),
-  dueDays: integer("due_days").notNull().default(7),
+  dueDays: integer("due_days").default(7),
   reminders: boolean("reminders").notNull().default(true),
 });
 
@@ -412,9 +417,11 @@ export const billSeries = pgTable("bill_series", {
 /** Who a client's invoices are made out to. */
 export const buyers = pgTable("buyers", {
   workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  address: text("address").notNull(),
-  state: text("state").notNull(),
+  /** Empty means the client's name. */
+  name: text("name"),
+  address: text("address"),
+  country: text("country"),
+  state: text("state"),
   gstin: text("gstin"),
 });
 
@@ -429,11 +436,11 @@ export const bills = pgTable("bills", {
   title: text("title").notNull(),
   lines: jsonb("lines").$type<Line[]>().notNull(),
   terms: text("terms"),
-  /** The last day to accept a quotation. An invoice counts `dueDays` from the day it is sent. */
+  /** The last day to accept a quotation. An invoice counts `dueDays` from the day it is sent. Without them there is no last day. */
   validUntil: date("valid_until"),
-  dueDays: integer("due_days").notNull(),
+  dueDays: integer("due_days"),
   issuedOn: date("issued_on"),
-  /** The last day to accept, or to pay. Set when it is sent. */
+  /** The last day to accept, or to pay, if there is one. Set when it is sent. */
   endsOn: date("ends_on"),
   seller: jsonb("seller").$type<Seller>(),
   buyer: jsonb("buyer").$type<Buyer>(),
@@ -460,7 +467,7 @@ export const bills = pgTable("bills", {
   uniqueIndex("bills_number").on(t.orgId, t.number),
   /** Accepting twice can never make two invoices. */
   uniqueIndex("bills_one_invoice").on(t.quotationId),
-  check("bills_sent_complete", sql`${t.status} = 'draft' or (${t.number} is not null and ${t.issuedOn} is not null and ${t.endsOn} is not null and ${t.seller} is not null and ${t.buyer} is not null)`),
+  check("bills_sent_complete", sql`${t.status} = 'draft' or (${t.number} is not null and ${t.issuedOn} is not null and ${t.seller} is not null and ${t.buyer} is not null)`),
 ]);
 
 /** Money that came in for an invoice, as the owner noted it. */

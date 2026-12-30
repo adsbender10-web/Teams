@@ -1,3 +1,4 @@
+import { COUNTRIES } from "./countries";
 import type { Day } from "./dates";
 
 /** Money is always whole paise, and quantities whole hundredths, so nothing is ever lost to rounding along the way. */
@@ -34,7 +35,7 @@ export type Line = {
   /** What it is, and optionally more about it. */
   name: string; detail: string | null;
   /** The accounting code GST wants for each service. */
-  sac: string;
+  sac: string | null;
   /** In hundredths: 150 is one and a half. */
   quantity: number;
   rate: Paise;
@@ -57,8 +58,8 @@ export function lineSums(line: Pick<Line, "quantity" | "rate" | "discount">) {
 export type TaxRow = { gst: number; taxable: Paise; cgst: Paise; sgst: Paise; igst: Paise };
 export type Totals = { gross: Paise; off: Paise; taxable: Paise; cgst: Paise; sgst: Paise; igst: Paise; tax: Paise; roundOff: Paise; total: Paise; rows: TaxRow[] };
 
-/** Tax is worked out once per rate, and the total goes to the nearest rupee, with the difference shown. */
-export function totals(lines: Pick<Line, "quantity" | "rate" | "discount" | "gst">[], sameState: boolean): Totals {
+/** Tax is worked out once per rate, and the total goes to the nearest rupee, with the difference shown. `split` is for the two halves on older bills, CGST and SGST. Otherwise it's one sum. */
+export function totals(lines: Pick<Line, "quantity" | "rate" | "discount" | "gst">[], split: boolean): Totals {
   const sums = { gross: 0, off: 0, taxable: 0 };
   const perRate = new Map<number, Paise>();
   for (const line of lines) {
@@ -68,7 +69,7 @@ export function totals(lines: Pick<Line, "quantity" | "rate" | "discount" | "gst
   }
   const rows = [...perRate].sort(([a], [b]) => a - b).map(([gst, taxable]): TaxRow => {
     const half = Math.round((taxable * gst) / 200);
-    return { gst, taxable, cgst: sameState ? half : 0, sgst: sameState ? half : 0, igst: sameState ? 0 : Math.round((taxable * gst) / 100) };
+    return { gst, taxable, cgst: split ? half : 0, sgst: split ? half : 0, igst: split ? 0 : Math.round((taxable * gst) / 100) };
   });
   const add = (key: "cgst" | "sgst" | "igst") => rows.reduce((sum, row) => sum + row[key], 0);
   const [cgst, sgst, igst] = [add("cgst"), add("sgst"), add("igst")];
@@ -166,9 +167,29 @@ export const REMIND_ON = [-2, 1, 7, 14] as const;
 /** How many reminders should have gone out by now, given the days since the last day to pay. */
 export const remindersBy = (daysLate: number) => REMIND_ON.filter((day) => day <= daysLate).length;
 
+/** Where someone is, and the number they pay tax under. Any of it can be unknown. In India the state is its two-digit GST code, elsewhere it's just words. */
+type Place = { country?: string | null; state: string | null; gstin: string | null };
 /** Who sends it and who gets it, copied onto the bill when it goes out. Later changes never alter one that was already sent. */
-export type Seller = {
-  name: string; address: string; state: string; gstin: string; email: string | null; phone: string | null; signatory: string | null;
-  bank: { holder: string; account: string; ifsc: string; name: string | null } | null; upiId: string | null;
+export type Seller = Place & {
+  name: string; address: string | null; email: string | null; phone: string | null; signatory: string | null;
+  bank: { holder: string | null; account: string | null; ifsc: string | null; name: string | null } | null; upiId: string | null;
 };
-export type Buyer = { name: string; address: string; state: string; gstin: string | null };
+export type Buyer = Place & { name: string; address: string | null };
+
+/** Bills from before there were other countries have no country, but always an Indian state. */
+export const countryOf = (who: Place | null): string | null => who?.country ?? (who?.state && who.state in STATES ? "IN" : null);
+export const countryName = (code: string) => COUNTRIES[code] ?? code;
+export const taxNumberLabel = (country: string | null) => country === "IN" ? "GSTIN" : "Tax number";
+
+/**
+ * How tax is shown: "gst" is one sum, and "tax" the same for a business outside India.
+ * Bills sent before there were countries went out with "split", CGST with SGST inside one state, or "igst" between states. They stay as they were sent.
+ */
+export type TaxKind = "gst" | "tax" | "split" | "igst";
+export function taxKind(seller: Place, buyer: Place): TaxKind {
+  if (seller.country === undefined) return seller.state === buyer.state ? "split" : "igst";
+  return (countryOf(seller) ?? "IN") === "IN" ? "gst" : "tax";
+}
+/** What a new line starts with, so nobody has to add GST by hand. Work for a client abroad, or by a business abroad, starts without it. */
+export const usualGst = (seller: Place, buyer: Place, timezone: string): number =>
+  (countryOf(seller) ?? (timezone === "Asia/Kolkata" ? "IN" : null)) === "IN" && (countryOf(buyer) ?? "IN") === "IN" ? 18 : 0;
