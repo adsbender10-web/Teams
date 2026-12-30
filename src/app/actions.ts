@@ -12,7 +12,7 @@ import { clockIn, clockOut, setDay, setShift } from "@/server/attendance";
 import type { Kind } from "@/lib/billing";
 import { acceptQuotation, addPayment, cancelBill, copyBill, createLead, declineQuotation, deleteDraft, makeClient, removePayment, saveBillingDetails, saveBuyer, saveDraft, sendBill, setReminders } from "@/server/billing";
 import { commentOnDocument, deleteDocument } from "@/server/documents";
-import { emailInvite, emailPasswordChanged, emailReset, sendTest, setMail } from "@/server/emails";
+import { emailInvite, emailPasswordChanged, emailReset, emailSignUp, sendTest, setMail } from "@/server/emails";
 import { NotFoundError, UserError } from "@/server/errors";
 import { acceptOwnership, cancelHandover, finishHandover, offerOwnership } from "@/server/handover";
 import { markRead } from "@/server/notices";
@@ -21,6 +21,8 @@ import { changeName, changeOwnEmail, changePassword, renameAgency, signOutOthers
 import { addRequirement } from "@/server/requirements";
 import { setStorageLimit } from "@/server/room";
 import { clearSessionCookie, currentViewer, sessionToken, setSessionCookie } from "@/server/session";
+import { askToSignUp, finishSignUp } from "@/server/sign-up";
+import { setPaused, setSignUps } from "@/server/site";
 import { commentOnTask, createTask, deleteTask, moveTask, updateTask } from "@/server/tasks";
 import { addItem, deleteItem, letIn, openSecret, saveRecovery, saveVaultPassword, setUpVault, startAgain, startVault, updateItem } from "@/server/vault";
 import { archiveWorkspace, createWorkspace, reopenWorkspace, setCall, setStage, setWaiting, updateDetails } from "@/server/workspaces";
@@ -51,10 +53,10 @@ async function explain(run: () => Promise<Result | void>): Promise<Result> {
 }
 
 /** Where a link to choose a password points. On the real website never the address in the request, which anyone can make up. */
-async function linkMaker(): Promise<(token: string) => string> {
+async function linkMaker(page = "invite"): Promise<(token: string) => string> {
   const host = (await headers()).get("host");
   needsSetting("APP_URL");
-  return (token) => `${process.env.NODE_ENV === "production" ? appUrl() : `http://${host}`}/invite/${token}`;
+  return (token) => `${process.env.NODE_ENV === "production" ? appUrl() : `http://${host}`}/${page}/${token}`;
 }
 
 /** Emails the link if email is set up. The owner always gets it to copy too. */
@@ -90,6 +92,27 @@ export async function forgotAction(form: FormData): Promise<Result> {
   after(() => emailReset(email, urlFor));
   redirect("/forgot?sent=yes");
 }
+
+/** Like a forgotten password: the same answer for every address, and the email afterwards. */
+export async function signUpAction(form: FormData): Promise<Result> {
+  const from = await visitor();
+  let email = "";
+  const result = await explain(async () => { email = await askToSignUp(get(form, "email"), from); });
+  if (result.error) return result;
+  const urlFor = await linkMaker("sign-up");
+  after(() => emailSignUp(email, urlFor));
+  redirect("/sign-up?sent=yes");
+}
+
+export async function finishSignUpAction(form: FormData): Promise<Result> {
+  const from = await visitor();
+  const result = await explain(async () => { await setSessionCookie(await finishSignUp(get(form, "token"), fields(form), from)); });
+  if (!result.error) redirect("/");
+  return result;
+}
+
+export const setSignUpsAction = async (on: boolean) => change((viewer) => setSignUps(viewer, on));
+export const setPausedAction = async (form: FormData) => change((viewer) => setPaused(viewer, get(form, "agencyId"), get(form, "paused") === "yes"));
 
 export async function acceptInviteAction(form: FormData): Promise<Result> {
   const from = await visitor();

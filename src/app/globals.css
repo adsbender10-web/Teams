@@ -37,6 +37,10 @@
   dialog::backdrop { background: rgb(16 32 27 / 0.45); }
 }
 
+/* iPhones zoom the page in when a box with smaller text than this is tapped. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 1rem; }
+}
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise 160ms ease-out; }
 }

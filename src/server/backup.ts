@@ -5,8 +5,8 @@ import { getDb, type Db, type Tx } from "@/db";
 import { backups, organisations } from "@/db/schema";
 import { addDays, dayIn } from "@/lib/dates";
 import type { Viewer } from "./accounts";
-import { ownerOnly } from "./access";
 import { forgetOldProblems } from "./problems";
+import { siteOnly } from "./site";
 import { removeBackups, saveBackup } from "./storage";
 
 /**
@@ -17,7 +17,7 @@ export const KEEP_DAYS = 14;
 /** A try that broke off, for example because the host stopped it, may start again after this. */
 const GIVE_UP_AFTER = 15 * 60_000;
 /** Links, sign-ins and work in progress. After a restore people sign in again. */
-const LEFT_OUT = ["sessions", "invites", "sign_in_attempts", "uploads", "emails", "backups", "problems"];
+const LEFT_OUT = ["sessions", "invites", "sign_ups", "sign_in_attempts", "uploads", "emails", "backups", "problems"];
 
 /** The rows stay the text Postgres made of them, so no number or time is rounded on the way. */
 type Saved = { version: 1; madeAt: string; tables: { name: string; columns: string[]; rows: string }[] };
@@ -67,7 +67,7 @@ export async function makeBackup(now = new Date()): Promise<boolean> {
 }
 
 export async function lastBackup(viewer: Viewer) {
-  ownerOnly(viewer);
+  await siteOnly(viewer);
   const db = await getDb();
   const [last] = await db.select({ at: backups.finishedAt, size: backups.size }).from(backups).where(isNotNull(backups.finishedAt)).orderBy(desc(backups.day)).limit(1);
   return last?.at ? { at: last.at, size: last.size } : null;
@@ -98,6 +98,8 @@ export async function restoreDatabase(bytes: Uint8Array, into?: Db): Promise<{ m
       const { rows: [check] } = await tx.execute<{ whole: boolean }>(sql`select (select count(*) from public.${name(next.name)}) = json_array_length(${next.rows}::json) as whole`);
       if (!check?.whole) throw new Error(`Not everything in “${next.name}” came across, so nothing was kept.`);
     }
+    // A copy from before other agencies could join doesn't say who runs the website: it was the only one.
+    await tx.execute(sql`update public.organisations set runs_site = true where not exists (select 1 from public.organisations where runs_site) and id = (select id from public.organisations order by created_at, id limit 1)`);
     // The history counts on from its last entry.
     await tx.execute(sql`select setval(pg_get_serial_sequence('public.activity', 'id'), (select max(id) from public.activity)) where exists (select 1 from public.activity)`);
   });

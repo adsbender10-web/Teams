@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Db, getDb, type Tx } from "@/db";
-import { documents, uploads, versions, workspaces } from "@/db/schema";
+import { documents, notices, organisations, uploads, users, versions, workspaces } from "@/db/schema";
 import { fileSize, LIMITS_MB, MAX_FILE_BYTES, MB, NEARLY_FULL } from "@/lib/labels";
 import { open, ownerOnly, type Workspace } from "./access";
 import type { Viewer } from "./accounts";
@@ -23,25 +23,35 @@ export function totalLimit(): number | null {
   return inBlobStore() ? FREE_BLOB_MB * MB : null;
 }
 
-/** Counts every version, and what is still arriving. Without a workspace: everything stored, archived clients too. */
-async function used(db: Db | Tx, workspaceId?: string): Promise<number> {
-  const sum = (column: typeof versions.size | typeof uploads.size) => sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
-  const [kept] = await db.select({ n: sum(versions.size) }).from(versions).innerJoin(documents, eq(documents.id, versions.documentId))
-    .where(workspaceId ? eq(documents.workspaceId, workspaceId) : undefined);
-  const [arriving] = await db.select({ n: sum(uploads.size) }).from(uploads).where(workspaceId ? eq(uploads.workspaceId, workspaceId) : undefined);
-  return kept!.n + arriving!.n;
+/** Counts every version, and what is still arriving. Without a workspace or agency: everything stored. Archived clients count too.
+ * One query, because an upload that finishes between two would be in neither. */
+async function used(db: Db | Tx, of: { workspaceId?: string; orgId?: string } = {}): Promise<number> {
+  const mine = and(of.workspaceId ? eq(workspaces.id, of.workspaceId) : undefined, of.orgId ? eq(workspaces.orgId, of.orgId) : undefined);
+  const arriving = db.select({ n: sql`coalesce(sum(${uploads.size}), 0)` }).from(uploads).innerJoin(workspaces, eq(workspaces.id, uploads.workspaceId)).where(mine);
+  const [all] = await db.select({ n: sql<number>`coalesce(sum(${versions.size}), 0) + (${arriving})`.mapWith(Number) })
+    .from(versions).innerJoin(documents, eq(documents.id, versions.documentId)).innerJoin(workspaces, eq(workspaces.id, documents.workspaceId)).where(mine);
+  return all!.n;
 }
 
-const limitOf = (workspace: Pick<Workspace, "storageLimitMb">) => workspace.storageLimitMb * MB;
+/** What one agency's files may take, or null when only the website's own limit counts for it. */
+async function agencyLimit(db: Db | Tx, orgId: string): Promise<number | null> {
+  const [org] = await db.select({ mb: organisations.storageLimitMb }).from(organisations).where(eq(organisations.id, orgId));
+  return org?.mb ? org.mb * MB : null;
+}
+
+/** Never more than the whole agency may have, so nobody counts on room that isn't there. */
+const limitOf = (workspace: Pick<Workspace, "storageLimitMb">, agency: number | null) => Math.min(workspace.storageLimitMb * MB, agency ?? Infinity);
 
 /** What the Documents page shows. Only the owner sees anything about other clients' files. */
 export async function storageOf(viewer: Viewer, workspaceId: string) {
   const { workspace } = await open(viewer, workspaceId, "documents");
   const db = await getDb();
-  const total = totalLimit();
+  const agency = await agencyLimit(db, viewer.orgId);
+  const total = agency ?? totalLimit();
   return {
-    used: await used(db, workspaceId), limit: limitOf(workspace), limitMb: workspace.storageLimitMb,
-    everyone: viewer.role === "owner" ? { used: await used(db), limit: total } : null,
+    used: await used(db, { workspaceId }), limit: limitOf(workspace, agency), limitMb: workspace.storageLimitMb,
+    // An agency with its own limit hears only about its own files. Otherwise it's the one that runs the website.
+    everyone: viewer.role === "owner" ? { used: await used(db, agency ? { orgId: viewer.orgId } : {}), limit: total } : null,
     choices: LIMITS_MB.filter((mb) => mb === workspace.storageLimitMb || !total || mb * MB <= total),
   };
 }
@@ -54,7 +64,7 @@ export async function setStorageLimit(viewer: Viewer, workspaceId: string, value
   const db = await getDb();
   await db.update(workspaces).set({ storageLimitMb }).where(eq(workspaces.id, workspaceId));
   await record(db, viewer, workspaceId, "storage.set", { detail: fileSize(storageLimitMb * MB) });
-  if (await used(db, workspaceId) < storageLimitMb * MB * NEARLY_FULL) await forgetForClient(workspaceId, "storage");
+  if (await used(db, { workspaceId }) < storageLimitMb * MB * NEARLY_FULL) await forgetForClient(workspaceId, "storage");
 }
 
 type Piece = { workspaceId: string; key: string; index: number; bytes: number; whole?: number };
@@ -85,14 +95,21 @@ export async function reserve(viewer: Viewer, { workspaceId, key, index, bytes, 
 async function refuseIfFull(tx: Tx, viewer: Viewer, workspaceId: string, bytes: number): Promise<void> {
   const [workspace] = await tx.select({ storageLimitMb: workspaces.storageLimitMb }).from(workspaces).where(eq(workspaces.id, workspaceId));
   if (!workspace) throw new NotFoundError();
-  const left = limitOf(workspace) - await used(tx, workspaceId);
   const owner = viewer.role === "owner";
+  const agency = await agencyLimit(tx, viewer.orgId);
+  if (agency && bytes > agency - await used(tx, { orgId: viewer.orgId })) {
+    throw new UserError(owner
+      ? `All your clients’ files together have reached ${fileSize(agency)}, the most your agency can keep. Delete files you don’t need.`
+      : `There’s no room for it right now. Ask ${await ownerName(viewer, tx)} to make some.`);
+  }
+  const left = limitOf(workspace, null) - await used(tx, { workspaceId });
   if (bytes > left) {
     const room = left > 0 ? `There’s only room for ${fileSize(left)} more.` : "There’s no room left for files here.";
     throw new UserError(`${room} ${owner ? "Raise the limit, or delete files you don’t need." : `Ask ${await ownerName(viewer, tx)} for more room.`}`);
   }
   const total = totalLimit();
   if (total && bytes > total - await used(tx)) {
+    if (agency) throw new UserError("This website has no room for more files right now. Try again later.");
     throw new UserError(owner
       ? `All clients’ files together have reached ${fileSize(total)}, the most this website can keep. Delete files you don’t need, or get more storage.`
       : `There’s no room for it right now. Ask ${await ownerName(viewer, tx)} to make some.`);
@@ -121,12 +138,17 @@ export async function clearUnfinished(now = new Date()): Promise<void> {
   for (const { key } of old) await discard(key);
 }
 
-/** Tells the owner once, as an upload takes a client, or all of them together, past nine tenths. */
+/** Tells the owner once, as an upload takes a client, or all of them together, past nine tenths. Whoever runs the website hears when all of it fills up. */
 export async function warnIfNearlyFull(viewer: Viewer, workspace: Workspace, added: number): Promise<void> {
   const db = await getDb();
   const passed = (now: number, limit: number | null) => limit !== null && now >= limit * NEARLY_FULL && now - added < limit * NEARLY_FULL;
-  const [here, everywhere, limit, total] = [await used(db, workspace.id), await used(db), limitOf(workspace), totalLimit()];
+  const [agency, total] = [await agencyLimit(db, viewer.orgId), totalLimit()];
+  const [here, ours, everywhere, limit] = [await used(db, { workspaceId: workspace.id }), agency ? await used(db, { orgId: viewer.orgId }) : 0, await used(db), limitOf(workspace, null)];
   const news = { workspaceId: workspace.id, section: "documents", topic: "storage", href: `/w/${workspace.id}/documents` } as const;
-  if (passed(everywhere, total)) await notify(viewer, { ...news, title: "Storage for all clients is almost full", detail: `${fileSize(everywhere)} of ${fileSize(total!)} used. Once it’s full, nobody can add files.` }, []);
+  if (passed(ours, agency)) await notify(viewer, { ...news, title: "Storage for all clients is almost full", detail: `${fileSize(ours)} of ${fileSize(agency!)} used. Once it’s full, nobody can add files.` }, []);
+  if (passed(everywhere, total) && agency) {
+    const [boss] = await db.select({ id: users.id }).from(users).innerJoin(organisations, eq(organisations.id, users.orgId)).where(and(eq(organisations.runsSite, true), eq(users.role, "owner")));
+    if (boss) await db.insert(notices).values({ userId: boss.id, section: "team", topic: "site-storage", href: "/settings", title: "The website’s file storage is almost full", detail: `${fileSize(everywhere)} of ${fileSize(total!)} used by all agencies. Once it’s full, nobody can add files.` });
+  } else if (passed(everywhere, total)) await notify(viewer, { ...news, title: "Storage for all clients is almost full", detail: `${fileSize(everywhere)} of ${fileSize(total!)} used. Once it’s full, nobody can add files.` }, []);
   if (passed(here, limit)) await notify(viewer, { ...news, title: `${workspace.name}’s storage is almost full`, detail: `${fileSize(here)} of ${fileSize(limit)} used.` }, []);
 }

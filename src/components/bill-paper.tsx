@@ -25,7 +25,7 @@ export function BillPaper({ page }: { page: BillPage }) {
     <article className="relative rounded-lg border border-edge bg-white px-5 py-7 sm:px-10 sm:py-10 print:border-0 print:p-0 print:text-[0.8125rem]">
       <header className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
         <div className="max-w-xs min-w-0">
-          <AgencyLogo className="mb-4 h-14 w-auto" />
+          {page.logo && <AgencyLogo className="mb-4 h-14 w-auto" />}
           <p className="text-xl leading-tight font-semibold break-words">{seller?.name ?? <Missing>Your business name</Missing>}</p>
           <p className="mt-1.5 break-words whitespace-pre-line text-soft">{seller?.address ?? <Missing>Your address</Missing>}</p>
           <p className="mt-1.5">GSTIN {seller?.gstin ?? <Missing>not added yet</Missing>}</p>

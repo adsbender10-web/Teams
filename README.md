@@ -31,7 +31,25 @@ With an empty database:
 npm run setup -- --agency "Agency name" --name "Owner name" --email owner@agency.com
 ```
 
-It prints a link where the owner chooses a password. The owner then invites the team and clients from inside the app. Each invite is a link that works once, for seven days. It's emailed once email is set up (see "Email"); until then, copy and send it yourself. "New link" on the Team and People pages also resets a forgotten password.
+The first agency made here runs the website (see "Letting other agencies join"). It prints a link where the owner chooses a password. The owner then invites the team and clients from inside the app. Each invite is a link that works once, for seven days. It's emailed once email is set up (see "Email"); until then, copy and send it yourself. "New link" on the Team and People pages also resets a forgotten password.
+
+## Letting other agencies join
+
+Anyone can run their own agency here, once the owner of the first agency switches on "Anyone can create an agency" in Settings. It's off to begin with, and needs email.
+
+1. They choose "Create your agency" on the sign-in page and enter their email.
+2. The emailed link works once, for 24 hours. There they name the agency and choose a password. Nothing exists before that, so nobody can sign up with someone else's address.
+3. They start with an empty agency of their own, and add clients and invite people like any other owner.
+
+Agencies never see each other. The first agency runs the website: its owner sees the others' names, owners' emails and how much they use, but nothing of their clients or work. They can pause an agency, which shuts everyone in it out and deletes nothing. Only they see backups and errors (`src/server/site.ts`).
+
+What keeps strangers from using up what everyone shares:
+
+- 3 links an hour for one address, 10 for one internet connection, and 100 a day for everyone together (`src/server/sign-up.ts`).
+- 100 MB of files for each new agency, across all its clients (`NEW_AGENCY_MB` in `src/lib/labels.ts`).
+- 30 emailed invites a day for each new agency. After that the owner still gets the links to send themselves.
+
+One email address has one account, so someone who is in one agency needs another address for a second. Invoices follow Indian GST and need a GSTIN, and only the first agency's carry a logo. `tests/sign-up.test.ts` covers all of this.
 
 ## Who sees what
 
@@ -177,7 +195,7 @@ Space is set aside before a file is stored, so files arriving together can't bot
 
 ## Backups
 
-Once a day the whole database is copied and compressed, and kept for 14 days where the files are kept: Vercel's Blob storage, or `FILES_DIR`. Supabase's free plan makes no backups of its own. The owner sees the last one under Settings, "How the app is doing", and it turns red when there hasn't been one for two days.
+Once a day the whole database is copied and compressed, and kept for 14 days where the files are kept: Vercel's Blob storage, or `FILES_DIR`. Supabase's free plan makes no backups of its own. The owner of the first agency sees the last one under Settings, "How the app is doing", and it turns red when there hasn't been one for two days.
 
 Vault items stay sealed in it. It does hold names, emails and password hashes, so treat a copy like the database itself. **Uploaded files aren't in it.** Neither are sign-ins and invite links, so everyone signs in again after a restore.
 

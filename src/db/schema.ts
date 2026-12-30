@@ -18,6 +18,22 @@ export const organisations = pgTable("organisations", {
   id: id(),
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("Asia/Kolkata"),
+  /** The agency that looks after the website itself. Its owner sees how the app is doing, and decides whether others may join. */
+  runsSite: boolean("runs_site").notNull().default(false),
+  /** Whether anyone can make their own agency here. Only counts for the agency that runs the website. */
+  signUpsOpen: boolean("sign_ups_open").notNull().default(false),
+  /** What all its files together may take. Empty: only the website's own limit. */
+  storageLimitMb: integer("storage_limit_mb"),
+  /** Paused by whoever runs the website. Nobody in it can sign in, and nothing is deleted. */
+  pausedAt: at("paused_at"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("organisations_one_runs_site").on(t.runsSite).where(sql`${t.runsSite}`)]);
+
+/** Someone who wants their own agency, until they open the emailed link. No account exists before that, so nobody can sign up as someone else. */
+export const signUps = pgTable("sign_ups", {
+  tokenHash: text("token_hash").primaryKey(),
+  email: text("email").notNull(),
+  expiresAt: at("expires_at").notNull(),
   createdAt: createdAt(),
 });
 
