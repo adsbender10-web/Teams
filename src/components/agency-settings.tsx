@@ -1,21 +1,27 @@
-import { renameAgencyAction, reopenWorkspaceAction, setPausedAction } from "@/app/actions";
+import { removeLogoAction, renameAgencyAction, reopenWorkspaceAction, saveLogoAction, setPausedAction } from "@/app/actions";
 import { dayIn, momentWithin } from "@/lib/dates";
+import { appUrl } from "@/lib/hosted";
 import { count, fileSize } from "@/lib/labels";
 import type { Viewer } from "@/server/accounts";
 import { KEEP_DAYS, lastBackup } from "@/server/backup";
+import { brandOf } from "@/server/brand";
 import { mailReady } from "@/server/mail";
 import { recentProblems } from "@/server/problems";
 import { listAgencies, runsSite, signUpsOpen } from "@/server/site";
 import { listClosed } from "@/server/workspaces";
 import { SignUpSwitch } from "./controls";
-import { ActionForm, Cancel, Confirm, DialogButton, Submit } from "./forms";
+import { ActionForm, Cancel, Confirm, CopyButton, DialogButton, Submit } from "./forms";
+import { AgencyPicture } from "./logo";
+import { LogoField } from "./logo-field";
 import { Dot, Field, field } from "./ui";
 
 const LATE = 2 * 86_400_000;
 
 /** For the owner: the agency's name and clients that were closed. Whoever runs the website also sees the other agencies and whether the app is well. */
 export async function AgencySettings({ viewer }: { viewer: Viewer }) {
-  const [closed, site] = await Promise.all([listClosed(viewer), runsSite(viewer)]);
+  const [closed, site, brand] = await Promise.all([listClosed(viewer), runsSite(viewer), brandOf(viewer.orgId)]);
+  const logo = brand?.logo;
+  const signInPage = `${appUrl()}/at/${viewer.orgId}`;
   const now = new Date();
   const when = (at: Date) => momentWithin(at, viewer.timezone, dayIn(viewer.timezone, now));
   return (
@@ -30,6 +36,24 @@ export async function AgencySettings({ viewer }: { viewer: Viewer }) {
               <div className="flex justify-end gap-2"><Cancel /><Submit busy="Saving">Save name</Submit></div>
             </ActionForm>
           </DialogButton>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line py-4">
+          <div className="min-w-0 flex-1 basis-60"><p className="font-semibold">Logo</p>
+            {logo ? <AgencyPicture logo={logo} name="Your logo" className="my-2 h-16 max-w-full border border-line" /> : <p className="text-soft">None yet</p>}
+            <p className="text-[0.8125rem] text-muted">Shown with your name in the app, on your sign-in page, in emails and on invoices.</p></div>
+          <div className="flex gap-1">
+            {logo && <Confirm trigger="Remove" label="Remove the logo" title="Remove the logo?" message="Your agency’s name is shown on its own instead." confirm="Remove" action={removeLogoAction} values={{}} />}
+            <DialogButton title={logo ? "Change the logo" : "Add your logo"} trigger={logo ? "Change" : "Add"} label={logo ? "Change the logo" : "Add your logo"}>
+              <ActionForm action={saveLogoAction} className="space-y-6">
+                <LogoField label="Logo" hint="PNG, JPG, WebP or SVG. Empty edges are cut off." />
+                <div className="flex justify-end gap-2"><Cancel /><Submit busy="Saving">Save logo</Submit></div>
+              </ActionForm>
+            </DialogButton>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-line py-4">
+          <div className="min-w-0 flex-1 basis-60"><p className="font-semibold">Your sign-in page</p><p className="break-all text-soft">{signInPage}</p><p className="text-[0.8125rem] text-muted">Share it with your team and clients. It has your name and logo, even on a device that’s new to them.</p></div>
+          <CopyButton text={signInPage}>Copy link</CopyButton>
         </div>
       </section>
 

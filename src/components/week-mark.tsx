@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { DOTS } from "./dots";
 import { cx } from "./ui";
 
-/** Where the seven dots of the logo sit, in the order they are drawn: along the top, then down. One for each day. */
-const DOTS = [[26.58, 26.58], [49.34, 26.58], [72.1, 26.58], [60.72, 46.29], [49.34, 66], [37.96, 85.71], [26.58, 105.42]] as const;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-/** The seven as a living week: today's dot is lit, and the dots lean away from the pointer. */
+/** Skylvo’s S as a living week: today's dot is lit, and the dots lean away from the pointer. */
 export function WeekMark({ className }: { className?: string }) {
   const svg = useRef<SVGSVGElement>(null);
   const [today, setToday] = useState<number | null>(null); // Known only on this device, so it lights up after the page has arrived.

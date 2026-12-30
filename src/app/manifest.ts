@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
+import { PLATFORM } from "@/lib/brand";
 
 /** Lets people add the website to their phone's home screen, where it opens like an app. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "7DOT Teams",
-    short_name: "7DOT Teams",
+    name: PLATFORM,
+    short_name: PLATFORM,
     start_url: "/",
     display: "standalone",
     background_color: "#e6ece8",

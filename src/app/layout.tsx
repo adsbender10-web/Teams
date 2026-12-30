@@ -2,12 +2,13 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { brandMetadata } from "@/components/brand-metadata";
+import { currentBrand } from "@/server/session";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: { default: "7DOT Teams", template: "%s | 7DOT Teams" },
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { ...brandMetadata(await currentBrand()), robots: { index: false, follow: false } };
+}
 
 const theme = async () => (await cookies()).get("theme")?.value === "dark" ? "dark" : "light"; // Light until someone switches on this device.
 

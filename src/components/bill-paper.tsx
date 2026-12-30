@@ -2,7 +2,8 @@ import { renderSVG } from "uqr";
 import { amount, hundredths, inWords, KIND_LABEL, lineSums, money, placeName, stateTax, upiLink } from "@/lib/billing";
 import { fullDate } from "@/lib/dates";
 import type { BillPage } from "@/server/billing";
-import { AgencyLogo } from "./agency-logo";
+import { SevenDotLogo } from "./agency-logo";
+import { AgencyPicture } from "./logo";
 import { cx } from "./ui";
 
 const Missing = ({ children }: { children: string }) => <span className="text-muted italic">{children}</span>;
@@ -25,7 +26,8 @@ export function BillPaper({ page }: { page: BillPage }) {
     <article className="paper relative rounded-lg px-5 py-7 sm:px-10 sm:py-10 print:p-0 print:text-[0.8125rem]">
       <header className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
         <div className="max-w-xs min-w-0">
-          {page.logo && <AgencyLogo className="mb-4 h-14 w-auto" />}
+          {page.logo && <AgencyPicture logo={page.logo} name="" className={cx("mb-4 h-14 max-w-[min(13rem,100%)]", !page.logo.light && "p-0!")} />}
+          {page.sevenDot && <SevenDotLogo className="mb-4 h-14 w-auto" />}
           <p className="text-xl leading-tight font-semibold break-words">{seller?.name ?? <Missing>Your business name</Missing>}</p>
           <p className="mt-1.5 break-words whitespace-pre-line text-soft">{seller?.address ?? <Missing>Your address</Missing>}</p>
           <p className="mt-1.5">GSTIN {seller?.gstin ?? <Missing>not added yet</Missing>}</p>

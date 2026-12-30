@@ -56,7 +56,7 @@ export async function readSignUp(token: string): Promise<{ email: string } | nul
 
 /** Makes the agency and its owner, and signs them in. */
 export async function finishSignUp(token: string, input: unknown, from: Visitor = {}): Promise<string> {
-  const { agency, name, password, timezone } = parse(signUpInput, input);
+  const { agency, name, password, timezone, logo } = parse(signUpInput, input);
   checkNewPassword(password);
   if (!(await readSignUp(token))) throw new NotFoundError();
   const passwordHash = await hashPassword(password);
@@ -66,7 +66,7 @@ export async function finishSignUp(token: string, input: unknown, from: Visitor 
     const [used] = await tx.delete(signUps).where(eq(signUps.tokenHash, hashToken(token))).returning({ email: signUps.email });
     if (!used) throw new NotFoundError();
     await refuseIfTaken(tx, used.email); // Someone may have invited them meanwhile.
-    const owner = await addAgency(tx, { name: agency, owner: name, email: used.email, timezone, passwordHash });
+    const owner = await addAgency(tx, { name: agency, owner: name, email: used.email, timezone, passwordHash, logo });
     await tx.delete(signUps).where(eq(signUps.email, used.email));
     return startSession(tx, owner, from.device);
   });

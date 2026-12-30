@@ -4,6 +4,7 @@ import { CalendarDays, Clock as ClockIcon, Inbox, Menu, ReceiptIndianRupee, Sear
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { Brand } from "@/lib/brand";
 import type { MyClock } from "@/server/attendance";
 import { Clock } from "./clock";
 import { Glide } from "./glide";
@@ -13,9 +14,9 @@ import { SignOut } from "./sign-out";
 import { ThemeSwitch } from "./theme-switch";
 import { Avatar, cx, Dot } from "./ui";
 
-type Props = { owner: boolean; name: string; job: string; unread: number; clock: MyClock; asOf: number; clients: { id: string; name: string; colour: string }[] };
+type Props = { brand: Brand | null; owner: boolean; name: string; job: string; unread: number; clock: MyClock; asOf: number; clients: { id: string; name: string; colour: string }[] };
 
-export function Sidebar({ owner, name, job, unread, clock, asOf, clients }: Props) {
+export function Sidebar({ brand, owner, name, job, unread, clock, asOf, clients }: Props) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
@@ -39,7 +40,7 @@ export function Sidebar({ owner, name, job, unread, clock, asOf, clients }: Prop
   return (
     <div className="print:hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
       <div className="flex h-15 items-center justify-between px-4 lg:h-auto lg:px-6 lg:pt-7 lg:pb-5">
-        <Link href="/week" className="rounded-sm"><Logo className="h-5.5" /></Link>
+        <Link href="/week" className="flex min-w-0 rounded-sm"><Logo brand={brand} /></Link>
         <Link href="/search" aria-label="Search" className={cx(icon, "ml-auto lg:hidden")}><Search /></Link>
         <button type="button" className={cx(icon, "relative -mr-2 lg:hidden")} aria-expanded={open} aria-controls="menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}>
           {open ? <X /> : <Menu />}

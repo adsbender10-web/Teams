@@ -8,6 +8,7 @@ import type { Section } from "@/lib/labels";
 import { deviceName } from "@/lib/device";
 import { appUrl, needsSetting, samePlace } from "@/lib/hosted";
 import { acceptInvite, countReset, readInvite, signIn, signOut, type Viewer, type Visitor } from "@/server/accounts";
+import { removeLogo, saveLogo } from "@/server/brand";
 import { clockIn, clockOut, setDay, setShift } from "@/server/attendance";
 import type { Kind } from "@/lib/billing";
 import { acceptQuotation, addPayment, cancelBill, copyBill, createLead, declineQuotation, deleteDraft, makeClient, removePayment, saveBillingDetails, saveBuyer, saveDraft, sendBill, setReminders } from "@/server/billing";
@@ -20,7 +21,7 @@ import { addMember, editPerson, inviteClient, inviteMember, newLink, removeMembe
 import { changeName, changeOwnEmail, changePassword, renameAgency, signOutOthers } from "@/server/profile";
 import { addRequirement } from "@/server/requirements";
 import { setStorageLimit } from "@/server/room";
-import { clearSessionCookie, currentViewer, sessionToken, setSessionCookie } from "@/server/session";
+import { clearSessionCookie, currentViewer, rememberAgency, sessionToken, setSessionCookie } from "@/server/session";
 import { askToSignUp, finishSignUp } from "@/server/sign-up";
 import { setPaused, setSignUps } from "@/server/site";
 import { commentOnTask, createTask, deleteTask, moveTask, updateTask } from "@/server/tasks";
@@ -126,7 +127,8 @@ export async function acceptInviteAction(form: FormData): Promise<Result> {
 }
 
 export async function signOutAction(): Promise<void> {
-  const token = await sessionToken();
+  const [token, viewer] = [await sessionToken(), await currentViewer()];
+  if (viewer) await rememberAgency(viewer.orgId); // Their sign-in page keeps the agency’s name and logo.
   if (token) await signOut(token);
   await clearSessionCookie();
 }
@@ -149,6 +151,8 @@ export const reopenWorkspaceAction = async (form: FormData) => change(async (vie
 });
 
 export const changeNameAction = async (form: FormData) => change((viewer) => changeName(viewer, get(form, "name")));
+export const saveLogoAction = async (form: FormData) => change((viewer) => saveLogo(viewer, fields(form)));
+export const removeLogoAction = async () => change((viewer) => removeLogo(viewer));
 export const renameAgencyAction = async (form: FormData) => change((viewer) => renameAgency(viewer, get(form, "name")));
 export const changeOwnEmailAction = async (form: FormData) => change((viewer) => changeOwnEmail(viewer, get(form, "password"), get(form, "email")));
 export const changePasswordAction = async (form: FormData) => change(async (viewer) => {

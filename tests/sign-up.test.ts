@@ -41,7 +41,7 @@ beforeAll(async () => {
   await (await getDb()).update(organisations).set({ runsSite: true }).where(eq(organisations.id, site.owner.orgId));
 });
 beforeEach(async () => {
-  vi.stubEnv("MAIL_FROM", "7DOT Teams <teams@else.example>"); vi.stubEnv("SMTP_HOST", "localhost");
+  vi.stubEnv("MAIL_FROM", "Skylvo <teams@else.example>"); vi.stubEnv("SMTP_HOST", "localhost");
   sent.mockClear();
   const db = await getDb();
   await db.delete(signInAttempts);
@@ -88,7 +88,7 @@ describe("creating an agency", () => {
   it("tells only the address itself that it has an account", async () => {
     const email = await askToSignUp(site.ekansh.email);
     await emailSignUp(email, () => "never");
-    expect(sent.mock.calls[0]![0]).toMatchObject({ to: email, subject: "You already have a 7DOT Teams account" });
+    expect(sent.mock.calls[0]![0]).toMatchObject({ to: email, subject: "You already have a Skylvo account" });
     expect(sent.mock.calls[0]![0].text).not.toMatch(/never|Ekansh|Site/);
     expect(await createSignUp(site.ekansh.email.toUpperCase())).toBeNull();
   });
@@ -200,7 +200,7 @@ describe("two agencies", () => {
     expect(JSON.stringify([await search(other, "ralvon"), await openTasks(other), await listBills(other), await attendanceWeek(other, ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"])])).not.toMatch(/Ralvon task|Ekansh|"ralvon","project"/);
   });
 
-  it("only the one that runs the website has its logo on invoices", async () => {
+  it("only the one that runs the website has 7DOT’s logo on invoices", async () => {
     const billing = { name: "B", address: "Street", gstin: "27AAPFU0939F1ZV", upiId: "studio@bank", quotationPrefix: "QUO", invoicePrefix: "INV", sac: "998314", dueDays: "7", bankAccount: "", bankIfsc: "" };
     const lines = [{ name: "Work", detail: "", sac: "998314", quantity: "1", rate: "100", discount: "0", gst: "18" }];
     const logos = [];
@@ -209,7 +209,7 @@ describe("two agencies", () => {
     for (const [who, workspaceId] of [[site.owner, site.ralvon.id], [other, id]] as const) {
       await saveBillingDetails(who, billing);
       const bill = await saveDraft(who, { kind: "invoice", workspaceId, title: "Work", lines: JSON.stringify(lines), terms: "", dueDays: "7" });
-      logos.push((await getBill(who, bill)).logo);
+      logos.push((await getBill(who, bill)).sevenDot);
       if (who === other) await hidden(getBill(site.owner, bill));
     }
     expect(logos).toEqual([true, false]);
