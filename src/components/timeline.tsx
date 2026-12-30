@@ -15,7 +15,7 @@ export function Timeline({ steps, onColour }: { steps: TimelineStep[]; onColour?
             )}
             <span aria-hidden="true" className="relative flex size-6 shrink-0 items-center justify-center sm:-ml-1">
               <span className={cx("rounded-full border-2", s.state === "now" && onColour ? "size-6 border-marigold bg-marigold" : "size-4",
-                s.state === "now" && onColour ? "" : onColour ? (reached ? "border-white bg-white" : "border-white bg-client") : reached ? "border-client bg-client" : "border-edge bg-white")} />
+                s.state === "now" && onColour ? "" : onColour ? (reached ? "border-white bg-white" : "border-white bg-client") : reached ? "border-client-ink bg-client" : "border-edge bg-page")} />
             </span>
             <span className="block sm:mt-2 sm:pr-4">
               <span className={cx("block", s.state === "now" ? "font-semibold" : onColour ? "font-medium" : s.state === "next" ? "text-soft" : "font-medium")}>{s.label}</span>

@@ -27,7 +27,7 @@ export default async function Details({ params }: { params: Promise<{ id: string
   ];
   return (
     <div className="min-h-0 flex-1 xl:grid xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="px-5 py-7 lg:px-9 xl:overflow-y-auto">
+      <div className="px-5 py-7 lg:px-9 xl:relative xl:overflow-y-auto">
         <h2 className="text-lg">Where the project stands</h2>
         <p className="mb-5 text-soft">{owner ? `${w.name} sees this on their own page. Change it at the top whenever the work moves on.` : `${w.name} sees this on their own page.`}</p>
         <Timeline steps={steps} />
@@ -73,7 +73,7 @@ export default async function Details({ params }: { params: Promise<{ id: string
         </ul>
       </div>
 
-      <aside className="bg-panel xl:overflow-y-auto px-5 py-7 lg:px-9 xl:px-6">
+      <aside className="mx-2 mb-2 rounded-[1.125rem] bg-panel xl:ml-0 xl:relative xl:overflow-y-auto px-5 py-7 lg:px-9 xl:px-6">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg">About {w.name}</h2>
           {owner && (

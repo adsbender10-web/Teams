@@ -15,7 +15,7 @@ export default async function EditBill({ params }: { params: Promise<{ id: strin
   if (bill.status !== "draft") redirect(`/billing/${id}`);
   return (
     <div className="max-w-4xl px-5 py-7 lg:px-9">
-      <h1 className="mb-6 text-[1.625rem]">{KIND_LABEL[bill.kind]} draft <span className="ml-1 font-medium text-muted">{workspace.name}</span></h1>
+      <h1 className="mb-6 text-[2rem] sm:text-[2.5rem]">{KIND_LABEL[bill.kind]} draft <span className="ml-1 text-muted">{workspace.name}</span></h1>
       <BillEditor kind={bill.kind} workspaceId={bill.workspaceId} draft={bill} today={dayIn(viewer.timezone)} back={`/billing/${id}`} sac={details?.sac ?? "998314"} sameState={!seller || !buyer || seller.state === buyer.state} />
     </div>
   );

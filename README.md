@@ -141,7 +141,13 @@ The server checks for finished shifts every 15 seconds (`src/server/clockwork.ts
 
 The search box in the menu finds clients, tasks, files (by the name of any version) and what clients asked for. Every word has to match, in any order, and a client's name narrows it down: "ralvon login". People only find what they can already open, so turning a switch off also takes it out of their search (`src/server/search.ts`). Clients have the search on their Documents page instead. Vault items are never searched, because the server can't read them.
 
+On a computer, the search button in the menu, or Ctrl K (⌘K on a Mac), opens a window that finds clients, pages, tasks and files while you type. It follows the same rules.
+
 Tasks can be filtered by client, person, status, priority and due date. The filters are part of the page's address, so a filtered page can be bookmarked.
+
+## The look
+
+Everyone starts in light. The moon and sun button switches to dark and back, and each device remembers its own choice (`src/components/theme-switch.tsx`). Colours are in `src/app/globals.css`, each with a light and a dark side. Yellow only ever means today, or something that needs you today. Invoices are always dark ink on white paper, also in dark mode.
 
 ## Activity history
 

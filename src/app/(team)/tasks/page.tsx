@@ -34,7 +34,7 @@ export default async function Tasks({ searchParams }: { searchParams: Promise<Re
   ];
   return (
     <div className="max-w-5xl px-5 py-7 lg:px-9">
-      <h1 className="text-[1.625rem]">{owner ? "Tasks" : "My tasks"}</h1>
+      <h1 className="text-[2rem] sm:text-[2.5rem]">{owner ? "Tasks" : "My tasks"}</h1>
       <p className="mt-1 text-soft">{done ? (owner ? "Finished work, across all your clients." : "What you’ve finished.") : owner ? "Everything unfinished, across all your clients." : "Everything given to you that isn’t finished."}</p>
       {(all.length > 0 || filtered) && <div className="mt-5"><TaskFilters path="/tasks" now={filters} clients={clients.length > 1 ? clients : undefined} people={people} withStatus /></div>}
       {!tasks.length && filtered && <Empty title="No tasks match these filters"><Link href="/tasks" className="font-medium text-action underline underline-offset-4">Clear the filters</Link></Empty>}

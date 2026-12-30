@@ -25,7 +25,7 @@ export default async function MyBilling() {
   ].filter(Boolean).join(" ");
   return (
     <div className="mx-auto w-full max-w-4xl px-5 py-9">
-      <h1 className="text-[1.625rem]">{workspace.lead ? `Hello, ${workspace.name}` : "Billing"}</h1>
+      <h1 className="text-[2rem] sm:text-[2.5rem]">{workspace.lead ? `Hello, ${workspace.name}` : "Billing"}</h1>
       {bills.length > 0 ? <p className="mt-1 text-soft">{summary || "Nothing to answer or pay right now."}</p> : <Empty title="Nothing here yet">Quotations and invoices from {owner} will appear here.</Empty>}
       {groups.map(([title, list]) => list.length > 0 && <section key={title} className="mt-8"><h2 className="mb-2 text-lg">{title}</h2><BillList bills={[...list]} today={dayIn(viewer.timezone)} path="/home/billing" mine /></section>)}
     </div>

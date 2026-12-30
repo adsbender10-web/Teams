@@ -24,7 +24,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="max-w-5xl px-5 py-7 lg:px-9">
-      <h1 className="text-[1.625rem] break-words">{typed ? <>Results for “{typed}”</> : "Search"}</h1>
+      <h1 className="text-[2rem] sm:text-[2.5rem] break-words">{typed ? <>Results for “{typed}”</> : "Search"}</h1>
       <SearchBox autoFocus={!typed} className="mt-4 max-w-md lg:hidden" />
       {!found && <p className="mt-2 text-soft">Find clients, tasks, files and what clients asked for.</p>}
       {nothing && <Empty title="Nothing found">Check the spelling, or try fewer words. Vault items never show up here, because they’re locked, even to this server.</Empty>}

@@ -5,7 +5,7 @@ import { count } from "@/lib/labels";
 import type { BillRow } from "@/server/billing";
 import { cx, Dot } from "./ui";
 
-const TONE: Partial<Record<State, string>> = { overdue: "bg-alert", waiting: "bg-marigold", due: "bg-marigold", part: "bg-marigold", paid: "bg-action", accepted: "bg-action" };
+const TONE: Partial<Record<State, string>> = { overdue: "bg-alert", waiting: "bg-marigold", due: "bg-marigold", part: "bg-marigold", paid: "bg-switch", accepted: "bg-switch" };
 /** `mine` is for the client, who is the one being waited for. */
 export function StateMark({ state, className, mine }: { state: State; className?: string; mine?: boolean }) {
   return <span className={cx("inline-flex items-center gap-2 whitespace-nowrap", state === "overdue" && "font-medium text-alert", className)}><span aria-hidden="true" className={cx("size-2 rounded-full", TONE[state] ?? "border border-muted")} />{mine && state === "waiting" ? "Waiting for your answer" : STATE_LABEL[state]}</span>;

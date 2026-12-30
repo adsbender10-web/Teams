@@ -1,22 +1,22 @@
-import { MessageSquare, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { commentOnTaskAction, deleteTaskAction } from "@/app/actions";
+import { Board } from "@/components/board";
 import { CommentForm } from "@/components/comment-form";
 import { StatusPicker } from "@/components/controls";
 import { Confirm, DialogButton } from "@/components/forms";
 import { TaskFilters } from "@/components/task-filters";
 import { TaskForm } from "@/components/task-forms";
-import { Avatar, button, cx, Empty, Talk } from "@/components/ui";
-import { dayIn, longDate, moment, shortDate, weekday, weekOf } from "@/lib/dates";
+import { cx, Empty, Talk } from "@/components/ui";
+import { dayIn, longDate, moment, weekday, weekOf } from "@/lib/dates";
 import { filterQuery, filterTasks, readFilters } from "@/lib/filters";
 import { count, PRIORITY_LABEL, STATUS_LABEL, STATUSES } from "@/lib/labels";
 import { getRequirement } from "@/server/requirements";
 import { orNotFound, requireSection, requireTeam } from "@/server/session";
-import { assignable, board, getTask, type FullTask, type Person, type Task } from "@/server/tasks";
+import { assignable, board, getTask, type FullTask, type Person } from "@/server/tasks";
 
 export const metadata: Metadata = { title: "Tasks" };
-const DONE_SHOWN = 5;
 
 type Search = Promise<{ task?: string; new?: string; who?: string; priority?: string; due?: string; all?: string }>;
 
@@ -39,9 +39,9 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
   const at = (extra: Record<string, string | undefined>) => path + filterQuery({ ...filters, all: search.all, ...extra });
 
   return (
-    <div className={cx("min-h-0 flex-1 xl:overflow-y-auto", open && "xl:grid xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_21rem]")}>
-      <div className={cx("px-5 py-5 lg:px-9", open && "xl:overflow-y-auto")}>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div className={cx("min-h-0 flex-1 xl:relative xl:overflow-y-auto", open && "xl:grid xl:grid-rows-[minmax(0,1fr)] xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_21rem]")}>
+      <div className={cx("px-3 pt-3 pb-5 lg:px-4", open && "xl:relative xl:overflow-y-auto")}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 px-2">
           <ol aria-label="This week" className="flex">
             {week.map((d) => {
               const due = tasks.filter((t) => t.dueOn === d);
@@ -51,7 +51,7 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
                 <li key={d} className={cx("flex w-10 flex-col items-center rounded-md py-1.5", d === today ? "bg-marigold" : "text-soft")}>
                   <span aria-hidden="true" className="text-[0.8125rem]">{weekday(d, "narrow")}</span>
                   <span className="sr-only">{weekday(d, "long")}: {left ? `${count(left, "task")} due` : due.length ? "all done" : "nothing due"}</span>
-                  <span aria-hidden="true" className="flex h-5 items-center"><span className={cx("rounded-full", left ? "bg-client" : due.length ? "size-2.5! border-[1.5px] border-client" : "bg-edge")} style={{ width: size, height: size }} /></span>
+                  <span aria-hidden="true" className="flex h-5 items-center"><span className={cx("rounded-full", left ? "bg-client" : due.length ? "size-2.5! border-[1.5px] border-client-ink" : "bg-edge")} style={{ width: size, height: size }} /></span>
                 </li>
               );
             })}
@@ -68,45 +68,11 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
         {!all.length ? (
           <Empty title="No tasks yet">{owner ? "Add the first one, or open Details and turn something the client asked for into tasks." : "Tasks appear here once they’ve been planned."}</Empty>
         ) : (
-          <div className="grid gap-5 md:grid-cols-3">
-            {STATUSES.map((status) => {
-              const column = tasks.filter((t) => t.status === status);
-              if (status === "done") column.sort((a, b) => (b.doneAt?.getTime() ?? 0) - (a.doneAt?.getTime() ?? 0));
-              const shown = status === "done" && !search.all ? column.slice(0, DONE_SHOWN) : column;
-              return (
-                <section key={status}>
-                  <h2 className="mb-3">{STATUS_LABEL[status]} <span className="ml-1 font-normal text-muted">{column.length}</span></h2>
-                  <ul className="space-y-2.5">
-                    {shown.map((t) => <li key={t.id}><Card task={t} today={today} active={t.id === open?.id} href={at({ task: t.id })} /></li>)}
-                  </ul>
-                  {!column.length && <p className="text-muted">Nothing here.</p>}
-                  {shown.length < column.length && <Link href={at({ all: "1", task: open?.id })} className={button("quiet", "mt-2 -ml-1")}>Show {count(column.length - shown.length, "older task")}</Link>}
-                </section>
-              );
-            })}
-          </div>
+          <Board tasks={tasks} mover={owner ? null : viewer.id} today={today} path={path} filters={filters} all={search.all} openId={open?.id} />
         )}
       </div>
       {open && <Panel task={open} workspaceId={id} today={today} timezone={viewer.timezone} people={people} closeHref={at({})} />}
     </div>
-  );
-}
-
-function Card({ task, today, active, href }: { task: Task; today: string; active: boolean; href: string }) {
-  const done = task.status === "done";
-  const late = !done && task.dueOn && task.dueOn < today;
-  return (
-    <Link href={href} scroll={false} aria-current={active ? "true" : undefined}
-      className={cx("block rounded-lg border bg-white px-3.5 py-3", active ? "border-client ring-1 ring-client" : "border-line hover:border-muted")}>
-      <span className={cx("block break-words", done ? "text-muted" : "font-medium")}>{task.title}</span>
-      <span className="mt-2.5 flex min-h-[1.625rem] items-center gap-2.5 text-[0.8125rem] text-soft">
-        {!done && task.dueOn === today ? <span className="rounded bg-marigold px-1.5 py-0.5 font-medium text-ink">Today</span>
-          : <span className={cx(late && "font-medium text-alert")}>{late && "Late, "}{task.dueOn ? shortDate(task.dueOn, today) : "No date"}</span>}
-        {task.priority === "high" && !done && <span className="font-medium text-alert">High</span>}
-        {task.comments > 0 && <span className="flex items-center gap-1"><MessageSquare className="size-3.5" aria-hidden="true" />{task.comments}<span className="sr-only"> {task.comments === 1 ? "comment" : "comments"}</span></span>}
-        <span className="ml-auto flex gap-1">{task.people.length ? task.people.slice(0, 3).map((p) => <span key={p.id}><Avatar name={p.name} /><span className="sr-only">{p.name}</span></span>) : "Unassigned"}</span>
-      </span>
-    </Link>
   );
 }
 
@@ -118,10 +84,10 @@ function Panel({ task, workspaceId, today, timezone, people, closeHref }: { task
     ...(task.canMove ? [] : [["Status", STATUS_LABEL[task.status]] as [string, string]]),
   ];
   return (
-    <aside aria-label="Open task" className="fixed inset-0 z-20 flex flex-col overflow-y-auto bg-panel px-5 py-6 xl:static xl:z-auto xl:px-6">
+    <aside aria-label="Open task" className="fixed inset-0 z-20 flex flex-col overflow-y-auto bg-panel px-5 py-6 transition-[opacity,translate] duration-400 ease-out xl:relative xl:z-auto xl:mr-2 xl:mb-2 xl:rounded-[1.125rem] xl:px-6 starting:translate-x-6 starting:opacity-0">
       <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="min-w-0 text-lg leading-snug break-words">{task.title}</h2>
-        <Link href={closeHref} scroll={false} aria-label="Close task" className="-mt-1 -mr-2 rounded-md p-2 text-soft hover:bg-ink/5"><X className="size-5" /></Link>
+        <h2 className="min-w-0 display text-[1.625rem] break-words">{task.title}</h2>
+        <Link href={closeHref} scroll={false} aria-label="Close task" className="-mt-1 -mr-2 rounded-full p-2 text-soft transition-colors hover:bg-ink/10"><X className="size-5" /></Link>
       </div>
       {task.canMove && <StatusPicker id={task.id} status={task.status} />}
       <dl className="mt-4 space-y-2">

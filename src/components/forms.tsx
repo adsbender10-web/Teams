@@ -88,11 +88,11 @@ export function DialogButton({ trigger, title, look, className, children, openNo
           ref={ref}
           aria-labelledby={titleId}
           onClose={() => { setOpen(false); if (openNow) router.replace(pathname, { scroll: false }); }}
-          className="m-auto max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-xl bg-white p-6 text-left text-ink shadow-2xl"
+          className="m-auto max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-xl bg-surface p-6 max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none sm:p-7 text-left text-ink shadow-2xl"
         >
           <div className="mb-5 flex items-start justify-between gap-4">
-            <h2 id={titleId} className="text-xl">{title}</h2>
-            <button type="button" onClick={close} aria-label="Close" className="-mt-1 -mr-2 rounded-md p-2 text-soft hover:bg-ink/5"><X className="size-5" /></button>
+            <h2 id={titleId} className="display text-[1.75rem]">{title}</h2>
+            <button type="button" onClick={close} aria-label="Close" className="-mt-1 -mr-2 rounded-full p-2 text-soft transition-colors hover:bg-ink/10"><X className="size-5" /></button>
           </div>
           <CloseContext value={close}>{children}</CloseContext>
         </dialog>
@@ -162,7 +162,7 @@ export function PasswordField({ name, autoComplete, label, hint, minLength }: { 
       <label htmlFor={id} className="mb-1.5 block font-medium">{label}</label>
       <div className="relative">
         <input id={id} name={name} type={shown ? "text" : "password"} autoComplete={autoComplete} required minLength={minLength} maxLength={200}
-          aria-describedby={hint ? `${id}-hint` : undefined} className={cx("block w-full rounded-md border border-edge bg-white py-2 pr-16 pl-3")} />
+          aria-describedby={hint ? `${id}-hint` : undefined} className={cx("block w-full rounded-md border border-edge bg-page py-2 pr-16 pl-3")} />
         <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown} aria-label={shown ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 px-3 text-[0.8125rem] font-medium text-soft hover:text-ink">
           {shown ? "Hide" : "Show"}
         </button>

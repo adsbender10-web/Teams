@@ -51,7 +51,7 @@ export function BillEditor({ kind, workspaceId, draft, sac, sameState, today, ba
                 <Small label="GST" className="md:col-span-2"><select value={l.gst} onChange={(e) => change(l.key, { gst: e.target.value })} className={cx(field, "h-[2.45rem]")}>{GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</select></Small>
                 <div className="flex items-end justify-end gap-1 md:col-span-2">
                   <span className="pb-2 text-right font-medium"><span className="sr-only">Amount before tax: </span>{money(lineSums(read(l)).taxable)}</span>
-                  <button type="button" disabled={lines.length === 1} aria-label={`Remove line ${n}`} title="Remove" onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))} className="rounded-md p-2.5 text-soft hover:bg-ink/5 hover:text-ink disabled:opacity-40"><Trash2 className="size-4" /></button>
+                  <button type="button" disabled={lines.length === 1} aria-label={`Remove line ${n}`} title="Remove" onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))} className="rounded-full p-2.5 text-soft transition-colors hover:bg-ink/10 hover:text-ink disabled:opacity-40"><Trash2 className="size-4" /></button>
                 </div>
                 <Small label="Description (optional)" className="col-span-2 md:col-span-10"><textarea rows={l.detail.includes("\n") ? 3 : 1} maxLength={1000} value={l.detail} onChange={(e) => change(l.key, { detail: e.target.value })} className={field} /></Small>
               </fieldset>

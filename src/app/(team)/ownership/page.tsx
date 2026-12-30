@@ -15,7 +15,7 @@ export default async function Ownership() {
   if (!offer) {
     return (
       <div className="max-w-xl px-5 py-7 lg:px-9">
-        <h1 className="text-[1.625rem]">{await ownerName(viewer)} is the owner of {viewer.orgName}</h1>
+        <h1 className="text-[2rem] sm:text-[2.5rem]">{await ownerName(viewer)} is the owner of {viewer.orgName}</h1>
         <p className="mt-3 mb-6 text-soft">There’s nothing for you to do here. If you were asked to take over, the offer has been finished or taken back.</p>
         <Link href="/week" className={button()}>Go to my week</Link>
       </div>

@@ -33,7 +33,7 @@ function Header({ title, today, week, children }: { title: string; today: string
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <h1 className="text-[1.625rem] leading-tight">{title} <span className="font-medium whitespace-nowrap text-muted sm:ml-1">{weekRange(week)}</span></h1>
+        <h1 className="text-[2rem] sm:text-[2.5rem]">{title} <span className="whitespace-nowrap text-muted max-sm:mt-1 max-sm:block max-sm:text-xl sm:ml-1">{weekRange(week)}</span></h1>
         {children && <div className="mt-1.5 text-soft">{children}</div>}
       </div>
       <nav aria-label="Choose a week" className="flex gap-1">

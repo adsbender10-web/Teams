@@ -45,20 +45,20 @@ export function Clock({ clock, asOf }: { clock: MyClock; asOf: number }) {
     : [duration(minutes), clock.state === "on" ? `Working until ${clock.end}` : "Clocked out for now"];
 
   return (
-    <section aria-label="Your shift" className="border-t border-pine-2 px-4 py-3 lg:mx-3 lg:mb-4 lg:rounded-md lg:border lg:px-3">
+    <section aria-label="Your shift" className="mx-2 mb-2 rounded-lg bg-surface px-4 py-3 lg:mx-3 lg:mb-4">
       <div className="flex items-center justify-between gap-3 lg:block">
         <div className="min-w-0">
           <p className="flex items-center gap-2 font-semibold tabular-nums">{clock.state === "on" && <span aria-hidden="true" className="size-2 rounded-full bg-marigold" />}{title}</p>
-          <p className="text-[0.8125rem] text-[#c5d5ce]">{detail}</p>
+          <p className="text-[0.8125rem] text-soft">{detail}</p>
         </div>
         {active && (
           <button type="button" disabled={pending} onClick={() => press(clock.state === "on" ? clockOutAction : clockInAction)}
-            className={cx("min-h-10 shrink-0 rounded-md px-4 font-medium whitespace-nowrap transition-colors disabled:opacity-55 lg:mt-2.5 lg:min-h-9 lg:w-full", clock.state === "on" ? "border border-[#8fb0a4] text-white hover:bg-pine-2" : "bg-white text-pine hover:bg-badge")}>
+            className={cx("min-h-10 shrink-0 rounded-full px-4 font-medium whitespace-nowrap transition-colors disabled:opacity-55 lg:mt-3 lg:w-full", clock.state === "on" ? "bg-lift text-ink hover:bg-edge" : "bg-action text-on-action hover:bg-action-2")}>
             {clock.state === "on" ? "Clock out" : clock.state === "out" ? "Clock back in" : "Clock in"}
           </button>
         )}
       </div>
-      {error && <p role="alert" className="mt-2 text-marigold">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-alert">{error}</p>}
     </section>
   );
 }

@@ -31,7 +31,7 @@ export default async function People({ params, searchParams }: { params: Promise
 
   return (
     <div className={cx("min-h-0 flex-1", chosen && "xl:grid xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_20rem]")}>
-      <div className="px-5 py-7 lg:px-9 xl:overflow-y-auto">
+      <div className="px-5 py-7 lg:px-9 xl:relative xl:overflow-y-auto">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div><h2 className="text-lg">Choose what each person can see</h2><p className="text-soft">Changes apply straight away, and only to {w.name}.</p></div>
           <DialogButton look="primary" title={`Add someone to ${w.name}`} trigger={<><Plus />Add someone</>}><AddSomeone workspaceId={id} available={available} /></DialogButton>
@@ -79,10 +79,10 @@ export default async function People({ params, searchParams }: { params: Promise
       </div>
 
       {chosen && (
-        <aside className="bg-panel xl:overflow-y-auto px-5 py-7 lg:px-9 xl:px-6">
+        <aside className="mx-2 mb-2 rounded-[1.125rem] bg-panel xl:ml-0 xl:relative xl:overflow-y-auto px-5 py-7 lg:px-9 xl:px-6">
           <h2 className="text-lg">What {chosen.name} sees</h2>
           <p className="mb-4 text-soft">When they open {w.name}.</p>
-          <div className="overflow-hidden rounded-lg bg-white">
+          <div className="overflow-hidden rounded-lg bg-surface">
             <p className="flex items-center gap-2 bg-tint px-4 py-3 font-semibold"><Dot colour={w.colour} className="size-3" />{w.name}</p>
             <ul className="divide-y divide-line">
               {SECTIONS.map((s) => { const Icon = ICON[s]; return <li key={s} className={cx("flex items-center gap-3 px-4 py-3", !chosen[s] && "text-muted")}><Icon className="size-4 shrink-0" aria-hidden="true" /><span><span className="block font-medium">{SECTION_LABEL[s]}</span><span className="block text-[0.8125rem] text-muted">{chosen[s] ? preview[s] : "Hidden"}</span></span></li>; })}

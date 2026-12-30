@@ -17,12 +17,12 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   if (owner) tabs.push({ href: `/w/${w.id}/billing`, label: "Billing" });
   if (owner) tabs.push({ href: `/w/${w.id}/people`, label: "People" });
   return (
-    <div style={clientColour(w.colour)} className="flex min-h-dvh flex-col xl:h-dvh">
-      <header className="bg-tint px-5 pt-6 lg:px-9">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <h1 className="flex min-w-0 items-center gap-3 text-[1.625rem] leading-tight">
-            <Dot colour={w.colour} className="size-5" />
-            <span className="min-w-0 break-words">{w.name} <span className="ml-1 font-medium text-muted">{w.project}</span></span>
+    <div style={clientColour(w.colour)} className="flex min-h-full flex-col xl:h-[calc(100dvh-1rem)]">
+      <header className="m-2 rounded-lg bg-tint px-4 pt-5 pb-3 lg:rounded-[1.125rem] lg:px-7 lg:pt-7 lg:pb-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <h1 className="flex min-w-0 items-center gap-3 text-[2rem] sm:text-[2.5rem]">
+            <Dot colour={w.colour} className="size-6 ring-1 ring-ink/20" />
+            <span className="min-w-0 break-words">{w.name} <span className="ml-1 text-ink/60">{w.project}</span></span>
           </h1>
           <div className="flex items-start gap-2.5">
             {owner ? <StagePicker workspaceId={w.id} stage={w.stage} /> : <span className="py-2 font-medium">{STAGE_LABEL[w.stage]}</span>}

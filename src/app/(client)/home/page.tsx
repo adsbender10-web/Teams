@@ -28,16 +28,16 @@ export default async function ClientHome() {
 
   return (
     <>
-      <section className="bg-client text-white">
-        <div className="mx-auto max-w-[84rem] px-5 pt-8 pb-10 lg:px-10">
+      <section className="m-2 rounded-[1.125rem] bg-client text-white">
+        <div className="mx-auto max-w-[84rem] px-5 pt-9 pb-9 lg:px-8 lg:pt-12">
           <div className="mb-9 flex flex-wrap items-center justify-between gap-5">
-            <div className="max-w-2xl"><h1 className="text-[2rem] leading-tight break-words sm:text-[2.375rem]">Your {inSentence(w.project)} {HEADLINE[w.stage]}</h1>{notes && <p className="mt-2">{notes}</p>}</div>
-            {w.meetUrl && <a href={w.meetUrl} target="_blank" rel="noreferrer" className={button("plain", "border-transparent")}><Video />Join call</a>}
+            <div className="max-w-2xl"><h1 className="text-[2.25rem] break-words sm:text-[3.25rem]">Your {inSentence(w.project)} {HEADLINE[w.stage]}</h1>{notes && <p className="mt-2">{notes}</p>}</div>
+            {w.meetUrl && <a href={w.meetUrl} target="_blank" rel="noreferrer" className={button("onColour")}><Video />Join call</a>}
           </div>
           <Timeline steps={steps} onColour />
         </div>
       </section>
-      {w.waitingFor && <div className="bg-marigold"><p className="mx-auto max-w-[84rem] px-5 py-3 font-medium lg:px-10">{owner} is waiting for something from you: {w.waitingFor}</p></div>}
+      {w.waitingFor && <div className="mx-2 rounded-lg bg-marigold"><p className="mx-auto max-w-[84rem] px-5 py-3 font-medium lg:px-8">{owner} is waiting for something from you: {w.waitingFor}</p></div>}
       <div className="mx-auto grid w-full max-w-[84rem] gap-x-14 gap-y-10 px-5 py-9 lg:grid-cols-[3fr_2fr] lg:px-10">
         <section>
           <h2 className="mb-3 text-xl">What do you need?</h2>

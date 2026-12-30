@@ -16,7 +16,7 @@ export function Dial({ cell }: { cell: Pick<Cell, "state" | "minutes" | "full" |
   if (state === "due") return <span className={cx("size-6 rounded-full border-[1.5px] border-dashed", cell.missing ? "border-alert" : "border-muted")} />;
   if (state === "leave") return <span className="flex size-6 items-center justify-center rounded-full bg-badge"><span className="h-0.5 w-2.5 rounded-full bg-soft" /></span>;
   if (state === "absent") return <span className="flex size-6 items-center justify-center rounded-full border-[1.5px] border-alert text-alert"><X className="size-3.5" strokeWidth={2.5} /></span>;
-  if (state === "full") return <span className="flex size-6 items-center justify-center rounded-full bg-action text-white"><Check className="size-3.5" strokeWidth={3} /></span>;
+  if (state === "full") return <span className="flex size-6 items-center justify-center rounded-full bg-switch text-white"><Check className="size-3.5" strokeWidth={3} /></span>;
   const share = state === "half" ? 50 : Math.min(100, Math.round((cell.minutes / Math.max(cell.full, 1)) * 100));
   return <span className="size-6 rounded-full border-[1.5px] border-action p-0.5"><span className="block size-full rounded-full" style={{ background: `conic-gradient(var(--color-action) ${share}%, transparent 0)` }} /></span>;
 }
@@ -67,7 +67,7 @@ export function ShiftForm({ userId, name, shift }: { userId: string; name: strin
         <legend className="mb-1.5 font-medium">Working days</legend>
         <div className="grid grid-cols-7 gap-1">
           {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-            <label key={d} className="flex min-h-10 items-center justify-center rounded-md border border-edge text-[0.8125rem] font-medium text-soft has-checked:border-action has-checked:bg-action has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-action">
+            <label key={d} className="flex min-h-10 items-center justify-center rounded-md border border-edge text-[0.8125rem] font-medium text-soft has-checked:border-action has-checked:bg-action has-checked:text-on-action has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-action">
               <input type="checkbox" name="days" value={d} defaultChecked={days.includes(d)} className="sr-only" />{weekday(addDays("2024-01-01", d - 1))}
             </label>
           ))}

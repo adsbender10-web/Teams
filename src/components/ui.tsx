@@ -4,17 +4,18 @@ import { initials } from "@/lib/labels";
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 export const clientColour = (colour: string) => ({ "--client": colour }) as CSSProperties;
 
-const base = "inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-md px-3.5 font-medium whitespace-nowrap transition-colors disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0";
+const base = "inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full px-4 font-medium whitespace-nowrap transition-[color,background-color,scale] duration-200 ease-out active:scale-[0.97] disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0";
 const looks = {
-  primary: "bg-action text-white hover:bg-action-2",
-  plain: "border border-edge bg-white text-ink hover:border-muted",
-  quiet: "text-soft hover:bg-ink/5 hover:text-ink",
-  danger: "border border-alert/40 bg-white text-alert hover:border-alert",
+  primary: "bg-action text-on-action hover:bg-action-2",
+  plain: "bg-ink/10 text-ink hover:bg-ink/18",
+  quiet: "text-soft hover:bg-ink/10 hover:text-ink",
+  danger: "bg-alert/12 text-alert hover:bg-alert/20",
+  onColour: "bg-white text-pine hover:bg-white/85",
 } as const;
 export type Look = keyof typeof looks;
 export const button = (look: Look = "plain", extra?: string) => cx(base, looks[look], extra);
 
-export const field = "block w-full rounded-md border border-edge bg-white px-3 py-2 text-ink aria-invalid:border-alert";
+export const field = "block w-full rounded-md border border-edge bg-page px-3 py-2 text-ink transition-colors hover:border-muted aria-invalid:border-alert";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (

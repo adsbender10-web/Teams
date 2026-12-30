@@ -25,7 +25,7 @@ export function FilterBar({ path, label, now, choices }: { path: string; label: 
     <div role="group" aria-label={label} aria-busy={pending} className="flex flex-wrap items-center gap-2">
       {choices.map(({ key, label: name, any, options }) => (
         <select key={key} aria-label={name} value={shown[key] ?? ""} onChange={(event) => pick(key, event.target.value)}
-          className={cx("h-9 max-w-44 min-w-0 rounded-md border bg-white px-2", shown[key] ? "border-action font-medium" : "border-edge text-soft")}>
+          className={cx("h-10 max-w-44 min-w-0 rounded-full px-3.5 transition-colors", shown[key] ? "bg-action font-medium text-on-action" : "bg-ink/10 text-soft hover:text-ink")}>
           <option value="">{any}</option>
           {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>

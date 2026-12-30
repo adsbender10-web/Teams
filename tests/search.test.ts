@@ -5,7 +5,7 @@ import { upload } from "@/server/documents";
 import { NotFoundError } from "@/server/errors";
 import { removeMember, setSwitch } from "@/server/people";
 import { addRequirement } from "@/server/requirements";
-import { MOST_FOUND, search } from "@/server/search";
+import { MOST_FOUND, quickFind, search } from "@/server/search";
 import { createTask, doneTasks, moveTask, openTasks } from "@/server/tasks";
 import { archiveWorkspace, updateDetails } from "@/server/workspaces";
 import type { Viewer } from "@/server/accounts";
@@ -70,6 +70,18 @@ describe("search", () => {
     expect(await names(e, "login")).toEqual(NOTHING);
     await setSwitch(a.owner, w, e.id, "tasks", true);
     await setSwitch(a.owner, w, e.id, "documents", true);
+  });
+
+  it("follows the same rules while someone is still typing", async () => {
+    const found = async (viewer: Viewer, typed: string) => (await quickFind(viewer, typed)).map((h) => h.title).sort();
+    expect(await found(a.owner, "login")).toEqual(["Build the Login page", "Login flow.pdf", "Login for Kite"]);
+    expect(await found(a.ekansh, "login")).toEqual(["Build the Login page", "Login flow.pdf"]);
+    expect(await found(b.owner, "login")).toEqual([]);
+    expect(await quickFind(a.owner, " ")).toEqual([]);
+    await setSwitch(a.owner, a.ralvon.id, a.ekansh.id, "tasks", false);
+    expect(await found(a.ekansh, "login")).toEqual(["Login flow.pdf"]);
+    await setSwitch(a.owner, a.ralvon.id, a.ekansh.id, "tasks", true);
+    await expect(quickFind(a.ralvon.client, "login")).rejects.toThrow(NotFoundError);
   });
 
   it("is closed to clients, other agencies and people taken off a client", async () => {

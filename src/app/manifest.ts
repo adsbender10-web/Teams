@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "7DOT Teams",
     start_url: "/",
     display: "standalone",
-    background_color: "#103a30",
-    theme_color: "#103a30",
+    background_color: "#e6ece8",
+    theme_color: "#e6ece8",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
