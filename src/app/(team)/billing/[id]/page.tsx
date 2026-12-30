@@ -5,11 +5,12 @@ import type { ReactNode } from "react";
 import { acceptQuotationAction, copyBillAction, deleteDraftAction, newLinkAction, removePaymentAction } from "@/app/actions";
 import { StateMark } from "@/components/bill-list";
 import { BillPaper } from "@/components/bill-paper";
-import { BuyerForm, CancelForm, MakeClientForm, PaymentForm, SendForm } from "@/components/billing-forms";
+import { BuyerForm } from "@/components/billing-details";
+import { CancelForm, MakeClientForm, PaymentForm, SendForm } from "@/components/billing-forms";
 import { ActionForm, Cancel, Confirm, DialogButton, Submit } from "@/components/forms";
 import { PrintButton } from "@/components/print-button";
 import { button } from "@/components/ui";
-import { KIND_LABEL, METHOD_LABEL, money } from "@/lib/billing";
+import { countryOf, KIND_LABEL, METHOD_LABEL, money } from "@/lib/billing";
 import { dayIn, longDate, moment } from "@/lib/dates";
 import { getBill } from "@/server/billing";
 import { orNotFound, requireOwner } from "@/server/session";
@@ -25,13 +26,17 @@ export default async function BillPageForOwner({ params }: Params) {
   const viewer = await requireOwner();
   const { id } = await params;
   const page = await orNotFound(getBill(viewer, id));
-  const { bill: b, workspace: w, login, seller, buyer, payments, balance, state, other } = page;
+  const { bill: b, workspace: w, login, seller, buyer, payments, balance, state, other, saved } = page;
   const today = dayIn(viewer.timezone);
   const day = (at: Date | null) => at && moment(at, viewer.timezone, today).replace(/^T(oday)/, "t$1").replace(/^Y(esterday)/, "y$1");
   const [draft, invoice, open] = [b.status === "draft", b.kind === "invoice", !w.archivedAt];
   const what = KIND_LABEL[b.kind].toLowerCase();
   const list = invoice ? "/billing" : "/billing/quotations";
-  const buyerDialog = (trigger: string, look: "plain" | "quiet") => <DialogButton look={look} title={`Who to bill at ${w.name}`} trigger={trigger}><BuyerForm workspaceId={w.id} name={w.name} buyer={buyer} /></DialogButton>;
+  const buyerDialog = (trigger: string, look: "plain" | "quiet") => <DialogButton look={look} title={`Who to bill at ${w.name}`} trigger={trigger}><BuyerForm workspaceId={w.id} buyer={buyer} usual={saved.buyer ? "" : countryOf(seller) ?? ""} /></DialogButton>;
+
+  // Nothing has to be filled in, but what was sent can't be changed, so it's said once more before that.
+  const without = [!seller.address && "your address", !buyer.address && "their address", invoice && !seller.upiId && !seller.bank && "a way to pay you"].filter((x) => x !== false);
+  const untaxed = countryOf(seller) !== null && countryOf(seller) !== "IN" ? false : !seller.gstin && page.sums.tax > 0;
 
   return (
     <div className="xl:grid xl:min-h-[calc(100dvh-1rem)] xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[auto_1fr] print:block!">
@@ -51,20 +56,20 @@ export default async function BillPageForOwner({ params }: Params) {
         {draft && (
           <>
             <ul className="mt-4 divide-y divide-edge border-y border-edge">
-              <Step done={Boolean(seller)} label="Your billing details">{seller ? <Link href={`/billing/settings?back=/billing/${id}`} className={button("quiet", "-mr-3")}>Edit</Link> : <Link href={`/billing/settings?back=/billing/${id}`} className={button()}>Add</Link>}</Step>
-              <Step done={Boolean(buyer)} label={`Who to bill at ${w.name}`}>{buyer ? <span className="-mr-3">{buyerDialog("Edit", "quiet")}</span> : buyerDialog("Add", "plain")}</Step>
+              <Step done={saved.seller} label={`Your billing details${saved.seller ? "" : " (optional)"}`}><Link href={`/billing/settings?back=/billing/${id}`} className={button(saved.seller ? "quiet" : "plain", saved.seller ? "-mr-3" : undefined)}>{saved.seller ? "Edit" : "Add"}</Link></Step>
+              <Step done={saved.buyer} label={`Who to bill at ${w.name}${saved.buyer ? "" : " (optional)"}`}>{saved.buyer ? <span className="-mr-3">{buyerDialog("Edit", "quiet")}</span> : buyerDialog("Add", "plain")}</Step>
             </ul>
             <div className="mt-5 flex flex-wrap items-center gap-2 xl:flex-col xl:flex-nowrap xl:items-stretch">
-              {seller && buyer && open
-                ? <DialogButton look="primary" title={`Send this ${what}?`} trigger={`Send to ${w.name}`}><SendForm id={id} kind={b.kind} client={w.name} total={page.sums.total} login={login} email={w.contactEmail} /></DialogButton>
-                : <p className="text-soft">{open ? "Add what’s missing, then you can send it." : `${w.name}’s workspace is closed, so this can’t be sent.`}</p>}
+              {open
+                ? <DialogButton look="primary" title={`Send this ${what}?`} trigger={`Send to ${w.name}`}><SendForm id={id} kind={b.kind} client={w.name} total={page.sums.total} without={without} untaxed={untaxed} login={login} email={w.contactEmail} /></DialogButton>
+                : <p className="text-soft">{w.name}’s workspace is closed, so this can’t be sent.</p>}
               <Confirm trigger="Delete draft" title="Delete this draft?" message="Nobody else has seen it. This can’t be undone." confirm="Delete draft" action={deleteDraftAction} values={{ id, kind: b.kind }} />
             </div>
           </>
         )}
 
         {!draft && (
-          <p className="mt-3 text-soft">Sent {day(b.sentAt)}. {b.seenAt ? `${w.name} first opened it ${day(b.seenAt)}.` : `${w.name} hasn’t opened it yet.`}</p>
+          <p className="mt-3 text-soft">Sent {day(b.sentAt)}. {!login ? `${w.name} can’t sign in here, so print it or save it as a PDF to send yourself.` : b.seenAt ? `${w.name} first opened it ${day(b.seenAt)}.` : `${w.name} hasn’t opened it yet.`}</p>
         )}
         {!draft && open && login && !login.joined && (
           <div className="mt-4 rounded-md bg-today p-4">
@@ -108,5 +113,5 @@ export default async function BillPageForOwner({ params }: Params) {
 }
 
 function Step({ done, label, children }: { done: boolean; label: string; children: ReactNode }) {
-  return <li className="flex min-h-13 items-center justify-between gap-3 py-2"><span className="flex min-w-0 items-center gap-2.5">{done ? <Check className="size-4 shrink-0 text-action" aria-label="Done" /> : <span className="size-4 shrink-0 rounded-full border-[1.5px] border-muted" aria-label="Missing" role="img" />}<span className="break-words">{label}</span></span>{children}</li>;
+  return <li className="flex min-h-13 items-center justify-between gap-3 py-2"><span className="flex min-w-0 items-center gap-2.5">{done ? <Check className="size-4 shrink-0 text-action" aria-label="Done" /> : <span className="size-4 shrink-0 rounded-full border-[1.5px] border-muted" aria-label="Not added" role="img" />}<span className="break-words">{label}</span></span>{children}</li>;
 }

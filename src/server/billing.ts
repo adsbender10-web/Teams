@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, exists, gte, isNull, like, lt, lte, ne, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
 import { billingSettings, bills, billSeries, buyers, clientLogins, notices, organisations, payments, stageChanges, users, workspaces } from "@/db/schema";
-import { billNumber, KIND_LABEL, METHOD_LABEL, money, REMIND_ON, remindersBy, stateOf, taxYear, totals, type Buyer, type Kind, type Seller, type State } from "@/lib/billing";
+import { billNumber, KIND_LABEL, METHOD_LABEL, money, REMIND_ON, remindersBy, stateOf, taxKind, taxYear, totals, type Buyer, type Kind, type Seller, type State } from "@/lib/billing";
 import { addDays, clock, dayIn, daysBetween, longDate, type Day } from "@/lib/dates";
 import { COLOURS } from "@/lib/labels";
 import { createInvite, type Viewer } from "./accounts";
@@ -82,22 +82,35 @@ export async function setReminders(viewer: Viewer, on: boolean): Promise<void> {
   await db.update(billingSettings).set({ reminders: on }).where(eq(billingSettings.orgId, viewer.orgId));
 }
 
-function sellerFrom(s: Settings): Seller {
+/** Works without any settings too. Then it's only the agency's name. */
+function sellerFrom(s: Settings | undefined, orgName: string): Seller {
+  const { address = null, country = null, state = null, gstin = null, email = null, phone = null, signatory = null, upiId = null } = s ?? {};
   return {
-    name: s.name, address: s.address, state: s.gstin.slice(0, 2), gstin: s.gstin, email: s.email, phone: s.phone, signatory: s.signatory, upiId: s.upiId,
-    bank: s.bankAccount && s.bankIfsc && s.bankHolder ? { holder: s.bankHolder, account: s.bankAccount, ifsc: s.bankIfsc, name: s.bankName } : null,
+    name: s?.name ?? orgName, address, country, state, gstin, email, phone, signatory, upiId,
+    bank: s?.bankAccount ? { holder: s.bankHolder, account: s.bankAccount, ifsc: s.bankIfsc, name: s.bankName } : null,
   };
+}
+/** The agency as it stands now, with the letters its numbers start with. */
+async function sender(db: Db | Tx, orgId: string) {
+  const [row] = await db.select({ name: organisations.name, settings: billingSettings }).from(organisations).leftJoin(billingSettings, eq(billingSettings.orgId, organisations.id)).where(eq(organisations.id, orgId));
+  const settings = row!.settings ?? undefined;
+  return { orgId, saved: Boolean(settings), seller: sellerFrom(settings, row!.name), prefix: { quotation: settings?.quotationPrefix ?? "QUO", invoice: settings?.invoicePrefix ?? "INV" } };
+}
+type Sender = Awaited<ReturnType<typeof sender>>;
+export async function sellerNow(viewer: Viewer): Promise<Seller> {
+  ownerOnly(viewer);
+  return (await sender(await getDb(), viewer.orgId)).seller;
 }
 
 // ---- Leads, and who invoices are made out to ----
 
-/** Someone to send a quotation to. Their login is made when the first one goes out. */
+/** Someone to send a quotation to. Their login is made when the first one goes out, if their email is known by then. */
 export async function createLead(viewer: Viewer, input: unknown): Promise<string> {
   ownerOnly(viewer);
   const { email, ...data } = parse(leadInput, input);
   const db = await getDb();
   return db.transaction(async (tx) => {
-    await refuseIfTaken(tx, email);
+    if (email) await refuseIfTaken(tx, email);
     const inUse = await tx.select({ colour: workspaces.colour }).from(workspaces).where(and(eq(workspaces.orgId, viewer.orgId), isNull(workspaces.archivedAt)));
     const colour = (COLOURS.find((c) => !inUse.some((w) => w.colour === c.value)) ?? COLOURS[inUse.length % COLOURS.length]!).value;
     const [lead] = await tx.insert(workspaces).values({ ...data, colour, orgId: viewer.orgId, contactEmail: email, lead: true }).returning({ id: workspaces.id });
@@ -130,14 +143,16 @@ export async function saveBuyer(viewer: Viewer, workspaceId: string, input: unkn
   await db.insert(buyers).values({ ...data, workspaceId }).onConflictDoUpdate({ target: buyers.workspaceId, set: data });
 }
 
-export async function buyerOf(viewer: Viewer, workspaceId: string): Promise<Buyer | null> {
+export async function buyerOf(viewer: Viewer, workspaceId: string): Promise<Buyer> {
   ownerOnly(viewer);
   await open(viewer, workspaceId);
-  return readBuyer(await getDb(), workspaceId);
+  return (await readBuyer(await getDb(), workspaceId)).buyer;
 }
-async function readBuyer(db: Db | Tx, workspaceId: string): Promise<Buyer | null> {
-  const [buyer] = await db.select({ name: buyers.name, address: buyers.address, state: buyers.state, gstin: buyers.gstin }).from(buyers).where(eq(buyers.workspaceId, workspaceId));
-  return buyer ?? null;
+/** Who it's made out to. Without anything saved, that's just the client's name. */
+async function readBuyer(db: Db | Tx, workspaceId: string): Promise<{ buyer: Buyer; saved: boolean }> {
+  const [row] = await db.select({ client: workspaces.name, saved: buyers }).from(workspaces).leftJoin(buyers, eq(buyers.workspaceId, workspaces.id)).where(eq(workspaces.id, workspaceId));
+  const { name = null, address = null, country = null, state = null, gstin = null } = row!.saved ?? {};
+  return { buyer: { name: name ?? row!.client, address, country, state, gstin }, saved: Boolean(row!.saved) };
 }
 
 /** Everyone a quotation or invoice can go to: clients and leads. */
@@ -201,7 +216,7 @@ export async function receivedThisMonth(viewer: Viewer): Promise<number> {
 }
 
 /**
- * Everything a page needs to show one. A draft shows the details as they are now, and what is still missing before it can go out.
+ * Everything a page needs to show one. A draft shows the details as they are now.
  * A sent one shows the copies made when it was sent.
  */
 export async function getBill(viewer: Viewer, id: string) {
@@ -211,9 +226,10 @@ export async function getBill(viewer: Viewer, id: string) {
   const [workspace] = await db.select({ id: workspaces.id, name: workspaces.name, project: workspaces.project, colour: workspaces.colour, lead: workspaces.lead, archivedAt: workspaces.archivedAt, contactEmail: workspaces.contactEmail })
     .from(workspaces).where(eq(workspaces.id, bill.workspaceId));
   const [login] = await db.select({ id: users.id, email: users.email, joined: sql<boolean>`${users.passwordHash} is not null` }).from(clientLogins).innerJoin(users, eq(users.id, clientLogins.userId)).where(eq(clientLogins.workspaceId, bill.workspaceId));
-  const settings = owner && bill.status === "draft" ? await billingDetails(viewer) : null;
-  const seller = bill.seller ?? (settings && sellerFrom(settings));
-  const buyer = bill.buyer ?? (owner ? await readBuyer(db, bill.workspaceId) : null);
+  // Only the owner gets this far with a draft. Anything sent has its own copies.
+  const [from, to] = bill.seller && bill.buyer ? [null, null] : await Promise.all([sender(db, bill.orgId), readBuyer(db, bill.workspaceId)]);
+  const [seller, buyer] = [bill.seller ?? from!.seller, bill.buyer ?? to!.buyer];
+  const tax = taxKind(seller, buyer);
   const received = await db.select({ id: payments.id, amount: payments.amount, paidOn: payments.paidOn, method: payments.method, reference: payments.reference })
     .from(payments).where(eq(payments.billId, id)).orderBy(asc(payments.paidOn), asc(payments.createdAt));
   const paidSoFar = received.reduce((sum, p) => sum + p.amount, 0);
@@ -224,31 +240,31 @@ export async function getBill(viewer: Viewer, id: string) {
   // 7DOT runs the website, and its logo was on invoices before anyone could upload one.
   const [org] = await db.select({ runsSite: organisations.runsSite }).from(organisations).where(eq(organisations.id, viewer.orgId));
   return {
-    bill, logo, sevenDot: !logo && org!.runsSite, workspace: workspace!, login: login ?? null, seller, buyer, payments: received, paid: paidSoFar, balance: bill.total - paidSoFar, other: other ?? null,
-    state: stateOf({ ...bill, paid: paidSoFar }, dayIn(viewer.timezone)), sums: totals(bill.lines, !seller || !buyer || seller.state === buyer.state),
+    bill, logo, sevenDot: !logo && org!.runsSite, workspace: workspace!, login: login ?? null, seller, buyer, tax, saved: { seller: from?.saved ?? true, buyer: to?.saved ?? true }, payments: received, paid: paidSoFar, balance: bill.total - paidSoFar, other: other ?? null,
+    state: stateOf({ ...bill, paid: paidSoFar }, dayIn(viewer.timezone)), sums: totals(bill.lines, tax === "split"),
   };
 }
 export type BillPage = Awaited<ReturnType<typeof getBill>>;
 
 // ---- Writing ----
 
-const sumsOf = (lines: Bill["lines"], sameState: boolean) => { const { taxable, tax, total } = totals(lines, sameState); return { taxable, tax, total }; };
+const sumsOf = (lines: Bill["lines"], seller: Seller, buyer: Buyer) => { const { taxable, tax, total } = totals(lines, taxKind(seller, buyer) === "split"); return { taxable, tax, total }; };
 
 /** Makes a draft, or changes one. The client sees nothing until it is sent. */
 export async function saveDraft(viewer: Viewer, input: { id?: string; kind?: string; workspaceId?: string } & Record<string, unknown>): Promise<string> {
   ownerOnly(viewer);
-  const { validUntil, ...data } = parse(billInput, input);
+  const { validUntil, ...typed } = parse(billInput, input);
   const db = await getDb();
   const workspaceId = input.id ? (await find(db, viewer, input.id)).workspaceId : input.workspaceId ?? "";
-  await open(viewer, workspaceId);
+  const { workspace } = await open(viewer, workspaceId);
+  const title = typed.title ?? workspace.project;
+  const data = { ...typed, title, lines: typed.lines.map((l) => ({ ...l, name: l.name || title })) };
   return db.transaction(async (tx) => {
     const old = input.id ? await find(tx, viewer, input.id, true) : null;
     if (old && old.status !== "draft") throw new UserError("It has been sent, so it can’t be changed any more. Make a copy instead.");
     const kind = old?.kind ?? (input.kind === "quotation" ? "quotation" : "invoice");
-    if (kind === "quotation" && !validUntil) throw new UserError("Choose the last day they can accept it.");
-    const [settings] = await tx.select().from(billingSettings).where(eq(billingSettings.orgId, viewer.orgId));
-    const buyer = await readBuyer(tx, workspaceId);
-    const values = { ...data, validUntil: kind === "quotation" ? validUntil : null, ...sumsOf(data.lines, !settings || !buyer || settings.gstin.slice(0, 2) === buyer.state) };
+    const [{ seller }, { buyer }] = [await sender(tx, viewer.orgId), await readBuyer(tx, workspaceId)];
+    const values = { ...data, validUntil: kind === "quotation" ? validUntil : null, ...sumsOf(data.lines, seller, buyer) };
     if (old) await tx.update(bills).set(values).where(eq(bills.id, old.id));
     const [made] = old ? [old] : await tx.insert(bills).values({ ...values, kind, workspaceId, orgId: viewer.orgId }).returning();
     return made!.id;
@@ -271,31 +287,32 @@ export async function copyBill(viewer: Viewer, id: string, kind?: Kind): Promise
   await open(viewer, old.workspaceId);
   const { workspaceId, orgId, title, lines, terms, dueDays, taxable, tax, total } = old;
   const next = kind ?? old.kind;
-  const [made] = await db.insert(bills).values({ workspaceId, orgId, title, lines, terms, dueDays, taxable, tax, total, kind: next, validUntil: next === "quotation" ? addDays(dayIn(viewer.timezone), 15) : null }).returning({ id: bills.id });
+  const dated = next === "quotation" && (old.kind !== "quotation" || old.validUntil !== null); // One without a last day stays without.
+  const [made] = await db.insert(bills).values({ workspaceId, orgId, title, lines, terms, dueDays, taxable, tax, total, kind: next, validUntil: dated ? addDays(dayIn(viewer.timezone), 15) : null }).returning({ id: bills.id });
   return made!.id;
 }
 
 /** The next number of this year's series. Taken inside the change that uses it, so a number is never skipped or given out twice. */
-async function nextNumber(tx: Tx, settings: Settings, kind: Kind, day: Day): Promise<string> {
-  const prefix = kind === "quotation" ? settings.quotationPrefix : settings.invoicePrefix;
-  const [series] = await tx.insert(billSeries).values({ orgId: settings.orgId, series: `${prefix}/${taxYear(day)}`, last: 1 })
+async function nextNumber(tx: Tx, from: Sender, kind: Kind, day: Day): Promise<string> {
+  const prefix = from.prefix[kind];
+  const [series] = await tx.insert(billSeries).values({ orgId: from.orgId, series: `${prefix}/${taxYear(day)}`, last: 1 })
     .onConflictDoUpdate({ target: [billSeries.orgId, billSeries.series], set: { last: sql`${billSeries.last} + 1` } }).returning({ last: billSeries.last });
   return billNumber(prefix, day, series!.last);
 }
 
 /** The last part of sending: everything that stays fixed from here on. */
-function issued(settings: Settings, buyer: Buyer, bill: Pick<Bill, "kind" | "lines" | "dueDays" | "validUntil">, number: string, today: Day) {
-  const seller = sellerFrom(settings);
+function issued(seller: Seller, buyer: Buyer, bill: Pick<Bill, "kind" | "lines" | "dueDays" | "validUntil">, number: string, today: Day) {
   return {
-    status: "sent" as const, number, seller, buyer, issuedOn: today, sentAt: new Date(), ...sumsOf(bill.lines, seller.state === buyer.state),
-    endsOn: bill.kind === "quotation" ? bill.validUntil! : addDays(today, bill.dueDays),
-    reminded: bill.kind === "invoice" ? remindersBy(-bill.dueDays) : 0, // With little time to pay, the first reminder would only repeat this.
+    status: "sent" as const, number, seller, buyer, issuedOn: today, sentAt: new Date(), ...sumsOf(bill.lines, seller, buyer),
+    endsOn: bill.kind === "quotation" ? bill.validUntil : bill.dueDays === null ? null : addDays(today, bill.dueDays),
+    reminded: bill.kind === "invoice" && bill.dueDays !== null ? remindersBy(-bill.dueDays) : 0, // With little time to pay, the first reminder would only repeat this.
   };
 }
 
 /**
  * Gives it a number and shows it to the client. If they can't sign in yet, this makes their login,
- * and returns the token for the link where they choose a password.
+ * and returns the token for the link where they choose a password. With an empty email there's no login:
+ * the owner prints it or sends the PDF, and the client sees it here if they get a login later.
  */
 export async function sendBill(viewer: Viewer, id: string, email?: unknown): Promise<{ token: string | null; name: string }> {
   ownerOnly(viewer);
@@ -305,19 +322,17 @@ export async function sendBill(viewer: Viewer, id: string, email?: unknown): Pro
   const sent = await db.transaction(async (tx) => {
     const bill = await find(tx, viewer, id, true);
     if (bill.status !== "draft") throw new UserError(MOVED_ON);
-    const [settings] = await tx.select().from(billingSettings).where(eq(billingSettings.orgId, viewer.orgId));
-    if (!settings) throw new UserError("Add your billing details first.");
-    const buyer = await readBuyer(tx, bill.workspaceId);
-    if (!buyer) throw new UserError(`Add who to bill at ${workspace.name} first.`);
-    if (bill.kind === "quotation" && (!bill.validUntil || bill.validUntil < today)) throw new UserError("The last day to accept it has passed. Edit it and choose a later one.");
-    const values = issued(settings, buyer, bill, await nextNumber(tx, settings, bill.kind, today), today);
+    if (bill.kind === "quotation" && bill.validUntil && bill.validUntil < today) throw new UserError("The last day to accept it has passed. Edit it and choose a later one.");
+    const from = await sender(tx, viewer.orgId);
+    const { buyer } = await readBuyer(tx, bill.workspaceId);
+    const values = issued(from.seller, buyer, bill, await nextNumber(tx, from, bill.kind, today), today);
     if (values.total <= 0) throw new UserError("The total is zero. Add a price first.");
     await tx.update(bills).set(values).where(eq(bills.id, id));
     await record(tx, viewer, workspace.id, `${bill.kind}.sent`, { subject: values.number, itemId: id });
 
     const [login] = await tx.select({ id: users.id, joined: sql<boolean>`${users.passwordHash} is not null` }).from(clientLogins).innerJoin(users, eq(users.id, clientLogins.userId)).where(eq(clientLogins.workspaceId, workspace.id));
-    const token = login ? (login.joined ? null : await createInvite(tx, login.id))
-      : await inviteClientLogin(tx, viewer, workspace, parse(emailInput, email || workspace.contactEmail || ""));
+    const address = email ?? workspace.contactEmail;
+    const token = login ? (login.joined ? null : await createInvite(tx, login.id)) : address ? await inviteClientLogin(tx, viewer, workspace, parse(emailInput, address)) : null;
     return { ...values, token, kind: bill.kind, title: bill.title, workspaceId: workspace.id, name: workspace.name };
   });
   if (!sent.token) await tellAbout(viewer, { id, ...sent }, today);
@@ -325,12 +340,12 @@ export async function sendBill(viewer: Viewer, id: string, email?: unknown): Pro
 }
 
 /** Tells the client a new quotation or invoice is there. */
-async function tellAbout(actor: Viewer, bill: { id: string; kind: Kind; workspaceId: string; number: string; title: string; total: number; endsOn: Day }, today: Day) {
-  const until = longDate(bill.endsOn, today);
+async function tellAbout(actor: Viewer, bill: { id: string; kind: Kind; workspaceId: string; number: string; title: string; total: number; endsOn: Day | null }, today: Day) {
+  const until = bill.endsOn && longDate(bill.endsOn, today);
   await tellClient(actor, {
     workspaceId: bill.workspaceId, section: "billing", topic: topic(bill.id), href: `/home/billing/${bill.id}`,
     title: `${KIND_LABEL[bill.kind]} ${bill.number} for ${money(bill.total)}`,
-    detail: `${bill.title}. ${bill.kind === "quotation" ? `You can accept it until ${until}.` : `Please pay by ${until}.`}`,
+    detail: `${bill.title}.${!until ? "" : bill.kind === "quotation" ? ` You can accept it until ${until}.` : ` Please pay by ${until}.`}`,
   });
 }
 
@@ -368,14 +383,13 @@ export async function acceptQuotation(viewer: Viewer, id: string): Promise<strin
     const quotation = await find(tx, viewer, id, true);
     if (quotation.kind !== "quotation") throw new NotFoundError();
     if (quotation.status !== "sent") throw new UserError(MOVED_ON);
-    if (viewer.role === "client" && quotation.endsOn! < today) throw new UserError("The last day to accept this has passed. Ask for a new quotation.");
-    const [settings] = await tx.select().from(billingSettings).where(eq(billingSettings.orgId, viewer.orgId));
-    if (!settings) throw new NotFoundError();
+    if (viewer.role === "client" && quotation.endsOn && quotation.endsOn < today) throw new UserError("The last day to accept this has passed. Ask for a new quotation.");
+    const from = await sender(tx, viewer.orgId);
     await tx.update(bills).set({ status: "accepted", answeredAt: new Date(), answeredBy: viewer.id }).where(eq(bills.id, id));
     const { workspaceId, orgId, title, lines, terms, dueDays } = quotation;
     const content = { kind: "invoice" as const, lines, dueDays, validUntil: null };
     // Made out to whoever the quotation was, so the price is exactly the one they said yes to.
-    const values = issued(settings, quotation.buyer!, content, await nextNumber(tx, settings, "invoice", today), today);
+    const values = issued(from.seller, quotation.buyer!, content, await nextNumber(tx, from, "invoice", today), today);
     const [invoice] = await tx.insert(bills).values({ ...content, ...values, workspaceId, orgId, title, terms, quotationId: id }).returning({ id: bills.id });
     await record(tx, viewer, workspaceId, viewer.role === "client" ? "quotation.accepted" : "quotation.accepted.for", { subject: quotation.number, detail: `Invoice ${values.number} was made and sent`, itemId: id });
     return { ...values, id: invoice!.id, kind: "invoice" as const, workspaceId, title, quotation: quotation.number! };
@@ -383,7 +397,7 @@ export async function acceptQuotation(viewer: Viewer, id: string): Promise<strin
   if (viewer.role === "client") {
     await notify(viewer, { workspaceId: made.workspaceId, section: "billing", title: `${viewer.name} accepted quotation ${made.quotation}`, detail: `Invoice ${made.number} for ${money(made.total)} was sent to them.`, href: `/billing/${id}` }, []);
     // Clients have no inbox, so this is how the invoice reaches their mailbox as well.
-    await tellClient({ ...viewer, id: "" }, { workspaceId: made.workspaceId, section: "billing", topic: topic(made.id), title: `Invoice ${made.number} for ${money(made.total)}`, detail: `Thank you for accepting. Please pay by ${longDate(made.endsOn, today)}.`, href: `/home/billing/${made.id}` });
+    await tellClient({ ...viewer, id: "" }, { workspaceId: made.workspaceId, section: "billing", topic: topic(made.id), title: `Invoice ${made.number} for ${money(made.total)}`, detail: `Thank you for accepting.${made.endsOn ? ` Please pay by ${longDate(made.endsOn, today)}.` : ""}`, href: `/home/billing/${made.id}` });
   } else await tellAbout(viewer, made, today);
   return made.id;
 }
@@ -450,9 +464,9 @@ export async function remindAboutPayments(now = new Date()): Promise<number> {
   const soon = addDays(now.toISOString().slice(0, 10), 1 - REMIND_ON[0]);
   const open = await db.select({
     id: bills.id, orgId: bills.orgId, workspaceId: bills.workspaceId, number: bills.number, title: bills.title, total: bills.total, endsOn: bills.endsOn, reminded: bills.reminded, paid,
-    client: workspaces.name, timezone: organisations.timezone, on: billingSettings.reminders,
+    client: workspaces.name, timezone: organisations.timezone, on: sql<boolean>`coalesce(${billingSettings.reminders}, true)`,
   }).from(bills).innerJoin(workspaces, and(eq(workspaces.id, bills.workspaceId), isNull(workspaces.archivedAt)))
-    .innerJoin(organisations, eq(organisations.id, bills.orgId)).innerJoin(billingSettings, eq(billingSettings.orgId, bills.orgId))
+    .innerJoin(organisations, eq(organisations.id, bills.orgId)).leftJoin(billingSettings, eq(billingSettings.orgId, bills.orgId))
     .where(and(eq(bills.kind, "invoice"), eq(bills.status, "sent"), lte(bills.endsOn, soon), lt(bills.reminded, REMIND_ON.length)));
   let reminded = 0;
   for (const bill of open) {

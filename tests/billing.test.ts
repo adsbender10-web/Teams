@@ -2,12 +2,13 @@ import { and, desc, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/db";
 import { bills, notices, users, workspaces } from "@/db/schema";
-import { amount, billNumber, inWords, lineSums, money, readHundredths, remindersBy, stateOf, stateTax, taxYear, totals, upiLink, validGstin } from "@/lib/billing";
+import { amount, billNumber, inWords, lineSums, money, readHundredths, remindersBy, stateOf, stateTax, taxKind, taxYear, totals, upiLink, usualGst, validGstin } from "@/lib/billing";
+import { countryChoices, COUNTRIES, matching } from "@/lib/countries";
 import { addDays, dayIn } from "@/lib/dates";
 import { readInvite, type Viewer } from "@/server/accounts";
 import { accessTo } from "@/server/access";
 import { history } from "@/server/activity";
-import { acceptQuotation, addPayment, billable, billingDetails, buyerOf, cancelBill, copyBill, createLead, declineQuotation, deleteDraft, firstInvoice, getBill, listBills, makeClient, myBills, owed, receivedThisMonth, remindAboutPayments, removePayment, saveBillingDetails, saveBuyer, saveDraft, sendBill, setReminders } from "@/server/billing";
+import { acceptQuotation, addPayment, billable, billingDetails, buyerOf, cancelBill, copyBill, createLead, declineQuotation, deleteDraft, firstInvoice, getBill, listBills, makeClient, myBills, owed, receivedThisMonth, remindAboutPayments, removePayment, saveBillingDetails, saveBuyer, saveDraft, sellerNow, sendBill, setReminders } from "@/server/billing";
 import { NotFoundError, UserError } from "@/server/errors";
 import { listDocuments } from "@/server/documents";
 import { listRequirements } from "@/server/requirements";
@@ -79,18 +80,15 @@ const newsFor = async (viewer: { id: string }) => (await (await getDb()).select(
 beforeAll(async () => { [a, b] = [await agency(), await agency("Other")]; });
 
 describe("before the first one", () => {
-  it("asks for what GST needs, and saves nothing half done", async () => {
+  it("catches what was typed wrong, and saves nothing half done", async () => {
     const id = await make("invoice");
-    await expect(sendBill(a.owner, id)).rejects.toThrow("Add your billing details first.");
-    for (const [over, says] of [[{ gstin: "27AAPFU0939F1ZW" }, "That GSTIN isn’t right"], [{ bankIfsc: "" }, "account holder"], [{ upiId: "", bankHolder: "", bankAccount: "", bankIfsc: "", bankName: "" }, "how to pay"], [{ invoicePrefix: "QUO" }, "different letters"], [{ sac: "12" }, "SAC"]] as const) {
+    for (const [over, says] of [[{ gstin: "27AAPFU0939F1ZW" }, "That GSTIN isn’t right"], [{ country: "XX" }, "Choose the country"], [{ gstin: "", country: "IN", state: "Texas" }, "Choose the state"], [{ bankIfsc: "123" }, "An IFSC"], [{ bankAccount: "12AB" }, "6 to 18 digits"], [{ upiId: "nope" }, "UPI ID"], [{ invoicePrefix: "QUO" }, "different letters"], [{ sac: "12" }, "SAC"]] as const) {
       await expect(saveBillingDetails(a.owner, { ...details, ...over })).rejects.toThrow(says);
     }
     expect(await billingDetails(a.owner)).toBeNull();
     expect(await firstInvoice(a.owner)).toMatchObject({ next: 1 });
     await saveBillingDetails(a.owner, { ...details, nextInvoice: "42" });
-    expect(await billingDetails(a.owner)).toMatchObject({ bankAccount: "00123456789", bankIfsc: "HDFC0001234", quotationPrefix: "QUO" });
-    await expect(sendBill(a.owner, id)).rejects.toThrow("Add who to bill at ralvon first.");
-    await expect(saveBuyer(a.owner, a.ralvon.id, { ...inside, state: "" })).rejects.toThrow("Choose their state");
+    expect(await billingDetails(a.owner)).toMatchObject({ bankAccount: "00123456789", bankIfsc: "HDFC0001234", quotationPrefix: "QUO", country: "IN", state: "27" });
     await saveBuyer(a.owner, a.ralvon.id, inside);
     await sendBill(a.owner, id);
     expect((await getBill(a.owner, id)).bill).toMatchObject({ number: `INV/${taxYear(today)}/0042`, issuedOn: today, endsOn: addDays(today, 7), total: 118_000_00 });
@@ -101,12 +99,12 @@ describe("before the first one", () => {
   });
 
   it("refuses lines that make no sense", async () => {
-    for (const [over, says] of [[{ quantity: "0" }, "can’t be zero"], [{ rate: "abc" }, "as a number"], [{ rate: "-5" }, "as a number"], [{ discount: "101" }, "too high"], [{ gst: 12 }, "GST rates"], [{ sac: "" }, "SAC"], [{ quantity: "9999", rate: "9999999" }, "₹10 crore"]] as const) {
+    for (const [over, says] of [[{ quantity: "0" }, "can’t be zero"], [{ rate: "abc" }, "as a number"], [{ rate: "-5" }, "as a number"], [{ discount: "101" }, "too high"], [{ gst: 101 }, "too high"], [{ gst: "abc" }, "as a number"], [{ sac: "12" }, "SAC"], [{ quantity: "9999", rate: "9999999" }, "₹10 crore"]] as const) {
       await expect(make("invoice", { lines: JSON.stringify([{ ...line, ...over }]) })).rejects.toThrow(says);
     }
     await expect(make("invoice", { lines: "[]" })).rejects.toThrow("at least one line");
     await expect(make("invoice", { lines: "{oops" })).rejects.toThrow(UserError);
-    await expect(make("quotation")).rejects.toThrow("last day");
+    await expect(make("invoice", { lines: JSON.stringify([{ ...line, name: "", rate: "" }]) })).rejects.toThrow("at least one line");
     await expect(sendInvoice({ lines: JSON.stringify([{ ...line, rate: "0" }]) })).rejects.toThrow("The total is zero");
   });
 
@@ -121,6 +119,105 @@ describe("before the first one", () => {
     await Promise.all(ids.map((id) => sendBill(a.owner, id)));
     const numbers = await Promise.all(ids.map(async (id) => (await getBill(a.owner, id)).bill.number));
     expect(new Set(numbers).size).toBe(3);
+  });
+});
+
+describe("with things missing", () => {
+  let c: Awaited<ReturnType<typeof agency>>;
+  const bare = (kind: string, over: object = {}) => saveDraft(c.owner, { kind, workspaceId: c.ralvon.id, title: "", lines: JSON.stringify([{ rate: "500" }]), ...over });
+  beforeAll(async () => { c = await agency("Bare"); });
+
+  it("an invoice needs a price and nothing else", async () => {
+    const id = await bare("invoice", { dueDays: "" });
+    const draft = await getBill(c.owner, id);
+    expect(draft).toMatchObject({ saved: { seller: false, buyer: false }, tax: "gst", seller: { name: c.owner.orgName, address: null, gstin: null, bank: null }, buyer: { name: "ralvon", address: null, country: null, state: null } });
+    expect(draft.bill.lines).toEqual([{ name: draft.bill.title, detail: null, sac: null, quantity: 100, rate: 500_00, discount: 0, gst: 0 }]);
+    await sendBill(c.owner, id);
+    const sent = await getBill(c.ralvon.client, id);
+    expect(sent.bill).toMatchObject({ number: `INV/${taxYear(today)}/0001`, total: 500_00, tax: 0, endsOn: null, dueDays: null });
+    expect(sent.state).toBe("due");
+    // Without a last day it's never late, so nobody is reminded.
+    await remindAboutPayments(new Date(Date.now() + 90 * 86_400_000));
+    const [news] = await newsFor(c.ralvon.client);
+    expect([news!.title, news!.detail]).toEqual([`Invoice ${sent.bill.number} for ₹500`, `${sent.bill.title}.`]);
+    await addPayment(c.owner, id, { amount: "500", paidOn: today, method: "cash", reference: "" });
+    expect((await getBill(c.owner, id)).state).toBe("paid");
+  });
+
+  it("reminders work without billing details", async () => {
+    const id = await bare("invoice", { dueDays: "1" });
+    await sendBill(c.owner, id);
+    await remindAboutPayments(new Date(`${addDays(today, 2)}T11:00:00+05:30`));
+    expect((await newsFor(c.ralvon.client))[0]!.title).toMatch(/is overdue$/);
+  });
+
+  it("a quotation without a last day can be accepted at any time, and its copy has none either", async () => {
+    const id = await bare("quotation", { validUntil: "", dueDays: "" });
+    await sendBill(c.owner, id);
+    expect((await getBill(c.ralvon.client, id)).state).toBe("waiting");
+    expect((await getBill(c.owner, await copyBill(c.owner, id))).bill.validUntil).toBeNull();
+    const invoice = await getBill(c.ralvon.client, await acceptQuotation(c.ralvon.client, id));
+    expect(invoice.bill).toMatchObject({ status: "sent", endsOn: null, total: 500_00 });
+  });
+
+  it("someone without an email gets a number too, and a login later shows it", async () => {
+    const lead = await createLead(c.owner, { name: "Walk-in", project: "Logo", email: "" });
+    const id = await bare("invoice", { workspaceId: lead });
+    expect(await sendBill(c.owner, id, "")).toEqual({ token: null, name: "Walk-in" });
+    expect((await getBill(c.owner, id)).bill).toMatchObject({ status: "sent", number: expect.stringMatching(/^INV/) });
+    expect((await getBill(c.owner, id)).login).toBeNull();
+    const { token } = await sendBill(c.owner, await bare("invoice", { workspaceId: lead }), "walkin@test.example");
+    expect((await myBills(await join(token!))).map((x) => x.id)).toContain(id);
+    await makeClient(c.owner, lead, { project: "Logo", launchOn: "" });
+  });
+
+  it("half of the details is fine, and letters left empty go back to the usual ones", async () => {
+    await saveBillingDetails(c.owner, { name: "", address: "Only an address", invoicePrefix: "", quotationPrefix: "", dueDays: "" });
+    expect(await sellerNow(c.owner)).toEqual({ name: c.owner.orgName, address: "Only an address", country: null, state: null, gstin: null, email: null, phone: null, signatory: null, upiId: null, bank: null });
+    expect(await billingDetails(c.owner)).toMatchObject({ invoicePrefix: "INV", quotationPrefix: "QUO", dueDays: null });
+    await saveBillingDetails(c.owner, { country: "IN", bankAccount: "123456789" });
+    expect((await sellerNow(c.owner)).bank).toEqual({ holder: null, account: "123456789", ifsc: null, name: null });
+  });
+
+  it("clients and agencies can be in any country", async () => {
+    const taxed = { lines: JSON.stringify([{ name: "Work", rate: "1000", gst: "18" }]) };
+    await saveBillingDetails(c.owner, { gstin: MH });
+    await saveBuyer(c.owner, c.ralvon.id, { country: "US", state: "Texas", gstin: "12-3456789", address: "1 Main St" });
+    expect(await getBill(c.owner, await bare("invoice", taxed))).toMatchObject({ tax: "gst", sums: { tax: 180_00, cgst: 0 }, buyer: { country: "US", state: "Texas", gstin: "12-3456789" } });
+    await saveBuyer(c.owner, c.ralvon.id, { country: "IN" });
+    expect(await getBill(c.owner, await bare("invoice", taxed))).toMatchObject({ tax: "gst", sums: { total: 1180_00, cgst: 0 } });
+    // An agency abroad has its own rates, bank codes and tax number.
+    await saveBillingDetails(c.owner, { country: "GB", state: "", gstin: "gb123456789", bankAccount: "GB29 NWBK 6016 1331 9268 19", bankIfsc: "NWBKGB2L" });
+    const id = await bare("invoice", { lines: JSON.stringify([{ name: "Work", rate: "1000", gst: "17.5" }]) });
+    expect(await getBill(c.owner, id)).toMatchObject({ tax: "tax", seller: { gstin: "GB123456789", bank: { account: "GB29NWBK60161331926819", ifsc: "NWBKGB2L" } }, sums: { tax: 175_00, total: 1175_00 } });
+  });
+
+  it("GST is filled in for work within India, and not for or from abroad", () => {
+    const at = (country: string | null) => ({ country, state: null, gstin: null });
+    expect([usualGst(at("IN"), at("IN"), ""), usualGst(at(null), at(null), "Asia/Kolkata"), usualGst(at("IN"), at("US"), ""), usualGst(at("GB"), at("GB"), ""), usualGst(at(null), at(null), "Europe/London")]).toEqual([18, 18, 0, 0, 0]);
+  });
+
+  it("bills sent before that keep the CGST and SGST, or IGST, they went out with", async () => {
+    const [mh, ka] = [{ state: "27", gstin: MH }, { state: "29", gstin: null }];
+    expect([taxKind(mh, mh), taxKind(mh, ka)]).toEqual(["split", "igst"]);
+    const id = await sendInvoice();
+    const old = (await getBill(a.owner, id)).bill;
+    const { country: _, ...seller } = old.seller!;
+    await (await getDb()).update(bills).set({ seller }).where(eq(bills.id, id));
+    expect(await getBill(a.ralvon.client, id)).toMatchObject({ tax: "split", sums: { cgst: 9_000_00, sgst: 9_000_00, total: 118_000_00 } });
+  });
+});
+
+describe("the list of countries", () => {
+  const names = (typed: string) => matching(countryChoices, typed).map((c) => c.label);
+  it("has them all, and narrows down from the first letter", () => {
+    expect(Object.keys(COUNTRIES)).toHaveLength(249);
+    expect(names("")).toHaveLength(249);
+    expect(names("i")).toEqual(["Iceland", "India", "Indonesia", "Iran", "Iraq", "Ireland", "Isle of Man", "Israel", "Italy"]);
+    expect(names("Ind")).toEqual(["India", "Indonesia", "British Indian Ocean Territory"]);
+    expect(names("united")).toEqual(["United Arab Emirates", "United Kingdom", "United States", "United States Outlying Islands"]);
+    expect([names("usa"), names("uk")[0], names("dubai"), names("cote"), names("turkey"), names("zzz")]).toEqual([["United States"], "Ukraine", ["United Arab Emirates"], ["Côte d’Ivoire"], ["Türkiye"], []]);
+    expect(names("uk")).toContain("United Kingdom");
   });
 });
 
@@ -172,11 +269,11 @@ describe("once sent", () => {
     await expect(sendBill(a.owner, id)).rejects.toThrow("This changed");
     await saveBuyer(a.owner, a.ralvon.id, { ...inside, name: "New name", gstin: "29AAGCB7383J1Z4" });
     const page = await getBill(a.ralvon.client, id);
-    expect(page.buyer).toEqual({ name: "Ralvon Pvt Ltd", address: "2 Test Street, Pune", gstin: null, state: "27" });
-    expect(page.sums).toMatchObject({ cgst: 9_000_00, igst: 0 });
-    // The next one goes to another state, so it is IGST.
+    expect(page.buyer).toEqual({ name: "Ralvon Pvt Ltd", address: "2 Test Street, Pune", gstin: null, country: "IN", state: "27" });
+    expect(page).toMatchObject({ tax: "gst", sums: { tax: 18_000_00, cgst: 0, sgst: 0, total: 118_000_00 } });
+    // The next one goes to another state. It's still one sum of GST.
     const next = await getBill(a.owner, await sendInvoice());
-    expect(next.sums).toMatchObject({ cgst: 0, igst: 18_000_00 });
+    expect(next).toMatchObject({ tax: "gst", sums: { tax: 18_000_00, cgst: 0, sgst: 0 } });
     expect(next.buyer!.state).toBe("29");
     await saveBuyer(a.owner, a.ralvon.id, inside);
   });

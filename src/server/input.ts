@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { COLOURS, PRIORITIES, STATUSES } from "@/lib/labels";
-import { GST_RATES, lineSums, METHODS, MOST_LINES, MOST_PER_LINE, readHundredths, STATES, validGstin } from "@/lib/billing";
+import { lineSums, METHODS, MOST_LINES, MOST_PER_LINE, readHundredths, STATES, validGstin } from "@/lib/billing";
+import { COUNTRIES } from "@/lib/countries";
 import { LOGO_SIZE, MAX_LOGO_BYTES } from "@/lib/brand";
 import { shiftMinutes } from "@/lib/shifts";
 import { UserError } from "./errors";
@@ -95,58 +96,71 @@ export const logoInput = z.object(logoFields).transform(withLight);
 export type NewLogo = NonNullable<z.output<typeof logoInput>["logo"]>;
 export const signUpInput = z.object({ agency: agencyName, name: ownName, password: z.string().default(""), timezone, ...logoFields }).transform(withLight);
 
-const gstin = z.string().trim().toUpperCase().refine(validGstin, "That GSTIN isn’t right. It has 15 characters, like 27AAPFU0939F1ZV. Check it against the registration certificate.");
+/** Quotations and invoices go out with whatever is known. So empty is always fine here, and only something that was filled in is checked. */
+const where = { country: z.string().default(""), state: z.string().trim().max(80, "Keep the state under 80 characters.").default(""), gstin: z.string().trim().toUpperCase().max(40, "Keep the tax number under 40 characters.").default("") };
+const WRONG_GSTIN = "That GSTIN isn’t right. It has 15 characters, like 27AAPFU0939F1ZV. Check it against the registration certificate, or leave it empty.";
+/** Works out the country and state together with the tax number, because an Indian one starts with the state it belongs to. */
+function settle<T extends { country: string; state: string; gstin: string }>(typed: T, ctx: z.RefinementCtx) {
+  const { country, state, gstin } = typed;
+  const wrong = (message: string) => { ctx.addIssue({ code: "custom", message }); return z.NEVER; };
+  if (country && !(country in COUNTRIES)) return wrong("Choose the country from the list.");
+  if (gstin && (!country || country === "IN") && !validGstin(gstin)) return wrong(country ? WRONG_GSTIN : `${WRONG_GSTIN} For a tax number from another country, choose that country first.`);
+  if (country === "IN" || (!country && (gstin || state in STATES))) {
+    if (state && !(state in STATES)) return wrong("Choose the state from the list.");
+    return { ...typed, country: "IN", state: gstin.slice(0, 2) || state || null, gstin: gstin || null };
+  }
+  return { ...typed, country: country || null, state: (country && state) || null, gstin: gstin || null };
+}
 const digits = (label: string, most: number) => z.string().transform((typed, ctx) => {
   const n = readHundredths(typed);
   if (n !== null && n <= most) return n;
   ctx.addIssue({ code: "custom", message: n === null ? `Enter ${label} as a number, with at most two decimals.` : `${label[0]!.toUpperCase()}${label.slice(1)} is too high.` });
   return z.NEVER;
 });
+/** The same, for a field that may stay empty. */
+const digitsOr = (empty: string, label: string, most: number) => z.string().default("").transform((v) => v.trim() || empty).pipe(digits(label, most));
 const wholeDays = z.coerce.number("Enter the days as a whole number.").int("Enter the days as a whole number.").min(0, "Enter the days as a whole number.").max(180, "Keep it under 180 days.");
-const sac = z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})$/, "A SAC code has 6 digits, such as 998314.");
-const prefix = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,4}$/, "Start numbers with one to four letters or digits, such as INV.");
+const optionalDays = z.union([z.literal("").transform(() => null), wholeDays]).nullable().default(null);
+const sac = z.string().trim().nullable().default(null).transform((v) => v || null).refine((v) => !v || /^(\d{4}|\d{6}|\d{8})$/.test(v), "A SAC code has 6 digits, such as 998314. You can also leave it empty.");
+const prefix = (usual: string) => z.string().trim().toUpperCase().default("").transform((v) => v || usual).refine((v) => /^[A-Z0-9]{1,4}$/.test(v), "Start numbers with one to four letters or digits, such as INV.");
 
 export const billingInput = z.object({
-  name: line("your business name", 120), address: line("your address", 400), gstin,
+  name: optional(120), address: optional(400), ...where,
   email: optionalEmail, phone: optional(40), signatory: optional(80),
   bankHolder: optional(120), bankName: optional(80),
-  bankAccount: z.string().transform((v) => v.replace(/[\s-]/g, "") || null).refine((v) => !v || /^\d{6,18}$/.test(v), "A bank account number has 6 to 18 digits."),
-  bankIfsc: z.string().transform((v) => v.trim().toUpperCase() || null).refine((v) => !v || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v), "An IFSC has 11 characters, and the fifth is a zero."),
-  upiId: z.string().transform((v) => v.trim() || null).refine((v) => !v || /^[\w.-]{2,200}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(v), "A UPI ID looks like name@bank."),
-  quotationPrefix: prefix, invoicePrefix: prefix, sac: z.union([z.literal("").transform(() => null), sac]),
-  terms: optional(4000), dueDays: wholeDays,
+  bankAccount: z.string().max(60, "Keep the account number under 60 characters.").default("").transform((v) => v.replace(/[\s-]/g, "") || null),
+  bankIfsc: z.string().max(20, "Keep the bank code under 20 characters.").default("").transform((v) => v.trim().toUpperCase() || null),
+  upiId: z.string().default("").transform((v) => v.trim() || null).refine((v) => !v || /^[\w.-]{2,200}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(v), "A UPI ID looks like name@bank."),
+  quotationPrefix: prefix("QUO"), invoicePrefix: prefix("INV"), sac,
+  terms: optional(4000), dueDays: optionalDays,
   nextInvoice: z.union([z.literal("").transform(() => null), z.coerce.number("Enter the next number as a whole number.").int().min(1).max(99_999)]).nullable().default(null),
-}).refine((b) => [b.bankHolder, b.bankAccount, b.bankIfsc].every(Boolean) || ![b.bankHolder, b.bankAccount, b.bankIfsc, b.bankName].some(Boolean), "Add the account holder, account number and IFSC, or leave all the bank details empty.")
-  .refine((b) => b.bankAccount || b.upiId, "Add your bank details or a UPI ID, so clients know how to pay.")
+}).transform(settle)
+  .refine((b) => b.country !== "IN" || !b.bankAccount || /^\d{6,18}$/.test(b.bankAccount), "An Indian bank account number has 6 to 18 digits.")
+  .refine((b) => b.country !== "IN" || !b.bankIfsc || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(b.bankIfsc), "An IFSC has 11 characters, and the fifth is a zero.")
   .refine((b) => b.quotationPrefix !== b.invoicePrefix, "Quotations and invoices need different letters at the start.");
 
-export const buyerInput = z.object({
-  name: line("the name for the invoice", 120), address: line("their address", 400),
-  gstin: z.union([z.string().trim().length(0).transform(() => null), gstin]),
-  state: z.string().default(""),
-}).transform((b, ctx) => {
-  // A GSTIN starts with the state it belongs to, so the two can't disagree.
-  const state = b.gstin?.slice(0, 2) ?? b.state;
-  if (state in STATES) return { ...b, state };
-  ctx.addIssue({ code: "custom", message: "Choose their state. It decides which GST applies." });
-  return z.NEVER;
-});
+export const buyerInput = z.object({ name: optional(120), address: optional(400), ...where }).transform(settle);
 
 const lineInput = z.object({
-  name: line("what each line is for", 200), detail: optional(1000), sac,
-  quantity: digits("the quantity", 10_000 * 100).refine((n) => n > 0, "A quantity can’t be zero."),
-  rate: digits("the price", 1_00_00_000 * 100), discount: digits("the discount", 100 * 100),
-  gst: z.coerce.number().refine((r) => (GST_RATES as readonly number[]).includes(r), "Choose one of the GST rates."),
+  name: z.string().trim().max(200, "Keep what each line is for under 200 characters.").default(""), detail: optional(1000), sac,
+  quantity: digitsOr("1", "the quantity", 10_000 * 100).refine((n) => n > 0, "A quantity can’t be zero."),
+  rate: digitsOr("0", "the price", 1_00_00_000 * 100), discount: digitsOr("0", "the discount", 100 * 100),
+  gst: z.coerce.string().default("").transform((v) => v.trim() || "0").pipe(digits("the tax", 100 * 100)).transform((n) => n / 100),
 }).refine((l) => lineSums(l).gross <= MOST_PER_LINE, "One line can’t be more than ₹10 crore.");
 
 export const billInput = z.object({
-  title: line("a short title", 120),
-  lines: z.string().transform((json, ctx) => { try { return JSON.parse(json) as unknown; } catch { ctx.addIssue({ code: "custom", message: "Reload the page and try again." }); return z.NEVER; } })
-    .pipe(z.array(lineInput).min(1, "Add at least one line.").max(MOST_LINES, `Keep it to ${MOST_LINES} lines.`)),
-  terms: optional(4000), validUntil: day, dueDays: wholeDays,
+  title: optional(120),
+  lines: z.string().transform((json, ctx) => {
+    try {
+      const all: unknown = JSON.parse(json);
+      // Lines nobody typed anything in are left out.
+      return Array.isArray(all) ? all.filter((l: Record<string, unknown> | null) => [l?.name, l?.detail, l?.rate].some((v) => String(v ?? "").trim())) : all;
+    } catch { ctx.addIssue({ code: "custom", message: "Reload the page and try again." }); return z.NEVER; }
+  }).pipe(z.array(lineInput).min(1, "Add at least one line, with a name or a price.").max(MOST_LINES, `Keep it to ${MOST_LINES} lines.`)),
+  terms: optional(4000), validUntil: day, dueDays: optionalDays,
 });
 
-export const leadInput = z.object({ name: line("their name", 80), project: line("what it’s for", 80), email });
+export const leadInput = z.object({ name: line("their name", 80), project: line("what it’s for", 80), email: optionalEmail });
 export const makeClientInput = z.object({ project: line("what you’re building", 80), launchOn: day });
 export const reasonInput = optional(300);
 export const paymentInput = z.object({
