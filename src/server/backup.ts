@@ -2,7 +2,7 @@ import "server-only";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "@/db";
-import { backups, organisations } from "@/db/schema";
+import { backups, organisations, saidOnce } from "@/db/schema";
 import { addDays, dayIn } from "@/lib/dates";
 import type { Viewer } from "./accounts";
 import { forgetOldProblems } from "./problems";
@@ -17,7 +17,7 @@ export const KEEP_DAYS = 14;
 /** A try that broke off, for example because the host stopped it, may start again after this. */
 const GIVE_UP_AFTER = 15 * 60_000;
 /** Links, sign-ins and work in progress. After a restore people sign in again. */
-const LEFT_OUT = ["sessions", "invites", "sign_ups", "sign_in_attempts", "uploads", "emails", "backups", "problems"];
+const LEFT_OUT = ["sessions", "invites", "sign_ups", "sign_in_attempts", "uploads", "emails", "backups", "problems", "push_keys", "push_devices"];
 
 /** The rows stay the text Postgres made of them, so no number or time is rounded on the way. */
 type Saved = { version: 1; madeAt: string; tables: { name: string; columns: string[]; rows: string }[] };
@@ -63,6 +63,7 @@ export async function makeBackup(now = new Date()): Promise<boolean> {
     await db.delete(backups).where(inArray(backups.day, old));
   }
   await forgetOldProblems(now);
+  await db.delete(saidOnce).where(lt(saidOnce.at, new Date(now.getTime() - 30 * 86_400_000)));
   return true;
 }
 

@@ -72,9 +72,10 @@ Skylvo shows its own name until the app knows which agency someone belongs to. F
 | Vault | All | If switched on, and the owner has let them in | What they saved themselves |
 | Activity history | All of it | The sections switched on for them, and never who was given access | Never |
 | Quotations, invoices and payments | All | Never | Their own, once sent |
-| Shifts and attendance | Everyone's, and can change them | Their own, plus the message with everyone's result when a shift ends | Never |
+| Shifts and attendance | Everyone's, and can change them | Their own, plus the message with everyone's result when a shift ends. Changes and leave have to be asked for | Never |
+| Daily reports | Everyone's | Their own | Never |
 
-These rules are checked on the server in `src/server/`, not only hidden on the page. `tests/access.test.ts`, `tests/vault.test.ts`, `tests/attendance.test.ts` and `tests/billing.test.ts` cover them.
+These rules are checked on the server in `src/server/`, not only hidden on the page. `tests/access.test.ts`, `tests/vault.test.ts`, `tests/attendance.test.ts`, `tests/reports.test.ts` and `tests/billing.test.ts` cover them.
 
 ## Accounts
 
@@ -143,9 +144,34 @@ The owner gives each person a shift on the Attendance page: start and end, worki
 - **Clocking in** works from 30 minutes before the shift until it ends. People can clock out for a break and back in. Only clocked-in time counts, by the server's clock. More than 10 minutes after the start is marked late.
 - **Results.** Reaching the full-day hours is a full day, half of that is a half day, less is "under half a day", and nothing is absent. The rules are in `src/lib/shifts.ts`.
 - **When a shift ends**, whoever is still in is clocked out. The owner and the whole team get one message with everyone whose shift ended at that time, and each person gets their own "Shift complete" message with their hours. Messages go to the inbox and pop up on any open page.
-- **The owner can correct any day** or mark leave ahead of time. The person is told.
+- **The owner can correct any day**: what it counts as, or the clocked times themselves. Leave can be marked ahead of time. The person is told.
+- **People ask** for leave, or for the right times on a day in the last month. Nothing changes until the owner approves it (`src/server/requests.ts`).
+- **Holidays** are for the whole agency. Nobody has a shift that day. One added afterwards takes the absences back.
+- **Someone who hasn't clocked in** 10 minutes after the start gets a reminder, and the owner hears who it is. Once for each shift.
+- **The month** adds up everyone's days, hours and times late, and downloads as a file for Excel.
 
 The server checks for finished shifts every 15 seconds (`src/server/clockwork.ts`), whether or not anyone has the app open. If the server was off, it catches up on the last 7 days when it starts again, and skips messages for shifts that ended more than 12 hours ago. A host that puts the server to sleep would delay the messages.
+
+## Daily report
+
+Each person's day, collected by the app and finished in their own words (`src/server/reports.ts`).
+
+1. **It fills itself in** with the tasks someone finished, what is in progress, and the files, comments and changes they made. Nothing about the vault, people or billing is ever in it.
+2. **They add** how it went, what they're stuck on and what's next. A reminder comes 15 minutes before their shift ends, or half an hour before the summary, whichever is first. Reports can be written for today and yesterday.
+3. **The owner gets everyone's day** at 20:00, or the time chosen on the Daily report page: in the inbox, as a notification, and as an email with everything in it. It can also be copied as text for a chat. Whoever writes one later gets the owner a message of its own.
+
+Nothing is sent on a day nobody worked. Team members only see their own, because a report names clients others may not work for.
+
+## Notifications
+
+Everything that reaches someone's inbox can also go to their phone or computer, while the app is closed. Each person switches it on in Settings, on each device. It's free and needs no account anywhere: browsers pass the messages on through their own services, encrypted for that one device (`src/server/push.ts`, `public/sw.js`).
+
+- **iPhone and iPad** only allow it for an app on the Home Screen: Safari, Share, Add to Home Screen. The Android app in `android/` can't show them, so use Chrome there.
+- **Signing out** ends them on that device.
+- News is sent once, within a minute, and not if it was read by then. More than three things at once become one notification.
+- The website makes its own signing key the first time and keeps it in the database. It isn't in backups, so after a restore people switch notifications on again.
+
+`tests/reports.test.ts` covers this and the daily report.
 
 ## Search and filters
 
@@ -196,7 +222,7 @@ The owner can send a test and see failed emails under their name in the menu.
 What gets sent:
 
 - **Invites and new-password links**, straight away. The link is never stored.
-- **The team:** what reaches their inbox in the app, including shift results. It waits two minutes, skips what was read meanwhile, and combines the rest, with at least ten minutes between emails to one person.
+- **The team:** what reaches their inbox in the app, including shift results. The owner’s daily report is an email of its own. It waits two minutes, skips what was read meanwhile, and combines the rest, with at least ten minutes between emails to one person.
 - **Clients:** status changes, files and comments from the agency, planned calls, what the owner is waiting for, quotations, invoices and payment reminders. Never tasks or team members' names.
 
 Everyone chooses what they get, on their settings page. A failed email is tried six times over about nine hours. Vault contents are never in an email, but titles and the start of comments are, so keep secrets in the vault. The rules are in `src/server/emails.ts`, covered by `tests/emails.test.ts`.
@@ -281,7 +307,7 @@ The test app only works while the cable is connected.
 
 `.vercelignore` keeps private data, `.env` files and the Android signing key from being uploaded.
 
-**Timed work.** Vercel runs nothing between visits, and its free plan has a schedule of once a day. So with Supabase, each deploy sets the database to call `/api/tick` every minute (`src/db/every-minute.ts`), which closes shifts and sends emails on time. The build log says "Supabase calls the website every minute." With another database it happens whenever someone has the app open, and once a day at about 8:30 pm India time; on the Pro plan, change the schedule in `vercel.json` to `* * * * *` instead. Hours are always recorded up to the real end of the shift, however late it's closed.
+**Timed work.** Vercel runs nothing between visits, and its free plan has a schedule of once a day. So with Supabase, each deploy sets the database to call `/api/tick` every minute (`src/db/every-minute.ts`), which closes shifts and sends reminders, daily reports, notifications and emails on time. The build log says "Supabase calls the website every minute." With another database it happens whenever someone has the app open, and once a day at about 8:30 pm India time; on the Pro plan, change the schedule in `vercel.json` to `* * * * *` instead. Hours are always recorded up to the real end of the shift, however late it's closed.
 
 ### On a server with a disk
 

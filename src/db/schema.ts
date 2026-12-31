@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Buyer, Kind, Line, Method, Saved, Seller } from "@/lib/billing";
+import type { Work } from "@/lib/reports";
 import {
   bigint, boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
@@ -24,6 +25,9 @@ export const organisations = pgTable("organisations", {
   signUpsOpen: boolean("sign_ups_open").notNull().default(false),
   /** What all its files together may take. Empty: only the website's own limit. */
   storageLimitMb: integer("storage_limit_mb"),
+  /** Whether the owner gets a summary of everyone's day, and when: "20:00", in the agency's time zone. */
+  reportsOn: boolean("reports_on").notNull().default(true),
+  reportsAt: text("reports_at").notNull().default("20:00"),
   /** Paused by whoever runs the website. Nobody in it can sign in, and nothing is deleted. */
   pausedAt: at("paused_at"),
   createdAt: createdAt(),
@@ -61,6 +65,7 @@ export const users = pgTable("users", {
   /** Which news also goes out by email. */
   mailWork: boolean("mail_work").notNull().default(true),
   mailAttendance: boolean("mail_attendance").notNull().default(true),
+  mailReports: boolean("mail_reports").notNull().default(true),
   /** When news was last emailed, so busy days don't fill anyone's mailbox. */
   mailedAt: at("mailed_at"),
   createdAt: createdAt(),
@@ -290,6 +295,8 @@ export const attendance = pgTable("attendance", {
   /** Empty until the shift ends, unless the owner decided it. */
   result: text("result", { enum: ["full", "half", "short", "absent", "leave"] }),
   decidedByOwner: boolean("decided_by_owner").notNull().default(false),
+  /** The clocked times were put right afterwards. */
+  timesEdited: boolean("times_edited").notNull().default(false),
   /** Set once the end of the shift was dealt with and everyone told. */
   closedAt: at("closed_at"),
 }, (t) => [primaryKey({ columns: [t.userId, t.day] }), index("attendance_open").on(t.endsAt).where(sql`${t.closedAt} is null`)]);
@@ -306,6 +313,65 @@ export const punches = pgTable("punches", {
   index("punches_day").on(t.userId, t.day),
   uniqueIndex("punches_one_open").on(t.userId).where(sql`${t.outAt} is null`),
 ]);
+
+/** Days off for the whole agency. Nobody has a shift then, so nobody is absent. */
+export const holidays = pgTable("holidays", {
+  orgId: uuid("org_id").notNull().references(() => organisations.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  name: text("name").notNull(),
+}, (t) => [primaryKey({ columns: [t.orgId, t.day] })]);
+
+/** What a team member asks the owner for: days of leave, or the right times for a day the clock got wrong. */
+export const requests = pgTable("requests", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["leave", "times"] }).notNull(),
+  fromDay: date("from_day").notNull(),
+  toDay: date("to_day").notNull(),
+  /** For "times": when they were in, such as [["10:00", "13:30"], ["14:00", "19:00"]]. */
+  times: jsonb("times").$type<[string, string][]>(),
+  reason: text("reason"),
+  status: text("status", { enum: ["waiting", "approved", "declined"] }).notNull().default("waiting"),
+  answer: text("answer"),
+  answeredAt: at("answered_at"),
+  createdAt: createdAt(),
+}, (t) => [index("requests_user").on(t.userId, t.createdAt)]);
+
+/** Someone's report at the end of a day. The row is there without `sentAt` when the summary went out before they wrote one. */
+export const reports = pgTable("reports", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  /** In their own words: the day, what's in the way, and what's next. */
+  note: text("note"),
+  stuck: text("stuck"),
+  next: text("next"),
+  /** What the app saw them do, as it was then. */
+  work: jsonb("work").$type<Work>().notNull(),
+  sentAt: at("sent_at"),
+}, (t) => [primaryKey({ columns: [t.userId, t.day] }), index("reports_day").on(t.day)]);
+
+/** Things that are said once, such as "late:<person>:<day>". Whoever adds the row says it, so two servers never both do. */
+export const saidOnce = pgTable("said_once", {
+  key: text("key").primaryKey(),
+  at: at("at").notNull().defaultNow(),
+});
+
+/** What this website signs its notifications with. Made by itself the first time, and one row only. */
+export const pushKeys = pgTable("push_keys", {
+  id: integer("id").primaryKey().default(1),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+}, (t) => [check("push_keys_one", sql`${t.id} = 1`)]);
+
+/** A phone or computer that gets notifications. It goes with the sign-in, so signing out ends them too. */
+export const pushDevices = pgTable("push_devices", {
+  endpoint: text("endpoint").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  session: text("session").notNull().references(() => sessions.tokenHash, { onDelete: "cascade" }),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("push_devices_user").on(t.userId)]);
 
 /** News waiting to be emailed. A sent email is deleted from here, so no copy of its text is kept. Invites never pass through, because their links are secret. */
 export const emails = pgTable("emails", {
@@ -345,7 +411,7 @@ export const notices = pgTable("notices", {
   /** Empty for news about the team rather than a client. */
   workspaceId: uuid("workspace_id").references(() => workspaces.id, { onDelete: "cascade" }),
   /** Which switch the person needs. If it is turned off later, the notice disappears too. */
-  section: text("section", { enum: ["tasks", "documents", "details", "vault", "attendance", "team", "billing"] }).notNull(),
+  section: text("section", { enum: ["tasks", "documents", "details", "vault", "attendance", "reports", "team", "billing"] }).notNull(),
   title: text("title").notNull(),
   detail: text("detail"),
   href: text("href").notNull(),
@@ -354,6 +420,8 @@ export const notices = pgTable("notices", {
   readAt: at("read_at"),
   /** Set once it went into an email. */
   emailedAt: at("emailed_at"),
+  /** Set once it went to their phone or computer. */
+  pushedAt: at("pushed_at"),
   createdAt: createdAt(),
 }, (t) => [index("notices_user").on(t.userId, t.createdAt), index("notices_to_email").on(t.createdAt).where(sql`${t.emailedAt} is null and ${t.readAt} is null`)]);
 

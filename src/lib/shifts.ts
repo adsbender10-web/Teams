@@ -7,6 +7,10 @@ export const RESULT_LABEL: Record<DayResult, string> = {
   full: "Full day", half: "Half day", short: "Under half a day", absent: "Absent", leave: "On leave",
 };
 
+type State = DayResult | "on" | "out" | "due" | "off";
+export const stateLabel = (c: { state: State; missing: boolean; holiday: string | null }) =>
+  c.state === "on" ? "Working now" : c.state === "out" ? "Clocked out for now" : c.state === "due" ? (c.missing ? "Not in yet" : "Not started") : c.state === "off" ? c.holiday ?? "No shift" : RESULT_LABEL[c.state];
+
 /** People can clock in a little before their shift, and aren't called late for the first few minutes of it. */
 export const EARLY_MINUTES = 30;
 export const LATE_MINUTES = 10;

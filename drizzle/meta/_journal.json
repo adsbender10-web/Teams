@@ -92,6 +92,13 @@
       "when": 1798640102759,
       "tag": "0012_flexible_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798723180573,
+      "tag": "0013_daily_reports",
+      "breakpoints": true
     }
   ]
 }

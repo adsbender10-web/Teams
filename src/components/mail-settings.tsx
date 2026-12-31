@@ -9,7 +9,8 @@ export function MailSettings({ settings, role, owner }: Props) {
     ? [{ kind: "work" as const, title: "Project news", about: `When the status changes, a file or comment is added, a call is planned, or ${owner} needs something from you.` }]
     : [
       { kind: "work" as const, title: "Client work", about: "Tasks, files, comments, requirements and the vault." },
-      { kind: "attendance" as const, title: "Shifts and attendance", about: role === "owner" ? "Who worked a full or half day, each time a shift ends." : "Your shift, your hours when it ends, and how the team did." },
+      { kind: "attendance" as const, title: "Shifts and attendance", about: role === "owner" ? "Who worked a full or half day each time a shift ends, who is late, and who asks for leave." : "Your shift, your hours when it ends, answers to your requests, and how the team did." },
+      { kind: "reports" as const, title: "Daily report", about: role === "owner" ? "What everyone did, once a day." : "A reminder to write yours." },
     ];
   return (
     <>

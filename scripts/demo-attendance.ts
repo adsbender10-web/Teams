@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { attendance, notices, punches } from "@/db/schema";
+import { attendance, notices, punches, reports, workspaces } from "@/db/schema";
 import { addDays, dayIn, fromLocal, weekOf } from "@/lib/dates";
 import { resultFor, shiftOn, type DayResult } from "@/lib/shifts";
 import type { Viewer } from "@/server/accounts";
-import { setShift } from "@/server/attendance";
+import { addHoliday, setShift } from "@/server/attendance";
+import { askLeave } from "@/server/requests";
 
 /** Gives the example team shifts, and a record of last week and this week up to yesterday. */
 export async function demoAttendance(owner: Viewer, [ekansh, ashutosh, meera]: readonly [Pick<Viewer, "id">, Pick<Viewer, "id">, Pick<Viewer, "id">]) {
@@ -34,4 +35,20 @@ export async function demoAttendance(owner: Viewer, [ekansh, ashutosh, meera]: r
     }
     await db.delete(notices).where(and(eq(notices.userId, person.id), eq(notices.section, "attendance")));
   }
+}
+
+/** Yesterday's reports, one stuck on something and one not written, a holiday and a request for leave. */
+export async function demoReports(owner: Viewer, [ekansh, meera]: readonly [Viewer, Viewer]) {
+  const db = await getDb();
+  const today = dayIn(owner.timezone);
+  const day = addDays(today, -1);
+  const [ralvon] = await db.select({ id: workspaces.id }).from(workspaces).where(and(eq(workspaces.orgId, owner.orgId), eq(workspaces.name, "Ralvon")));
+  const item = (title: string) => ({ title, client: "Ralvon", workspaceId: ralvon!.id, section: "tasks" as const });
+  const wrote = (time: string) => fromLocal(`${day}T${time}`, owner.timezone);
+  await db.insert(reports).values([
+    { userId: ekansh.id, day, sentAt: wrote("18:50"), note: "Card payments go through in the test shop.", stuck: "Need the live key from the payment company.", next: "A clear message when a card is refused.", work: { done: [item("Test a payment by card")], doing: [item("Connect card payments to the checkout")], also: [item("Commented on Connect card payments to the checkout")] } },
+    { userId: meera.id, day, work: { done: [item("Pick the checkout icons")], doing: [], also: [] } },
+  ]);
+  await addHoliday(owner, { day: addDays(today, 26), name: "Republic Day" });
+  await askLeave(ekansh, { from: addDays(weekOf(today)[0]!, 14), to: addDays(weekOf(today)[0]!, 15), reason: "My sister’s wedding" });
 }

@@ -2,6 +2,7 @@ import { Settings } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/logo";
+import { PushKeeper } from "@/components/push";
 import { SignOut } from "@/components/sign-out";
 import { Tabs } from "@/components/tabs";
 import { ThemeSwitch } from "@/components/theme-switch";
@@ -12,7 +13,7 @@ import { clientOrLead } from "./client";
 const BILLING = { href: "/home/billing", label: "Billing", within: true };
 
 export default async function ClientLayout({ children }: { children: ReactNode }) {
-  const [{ workspace }, brand] = await Promise.all([clientOrLead(), currentBrand()]);
+  const [{ viewer, workspace }, brand] = await Promise.all([clientOrLead(), currentBrand()]);
   return (
     <div style={clientColour(workspace.colour)} className="flex min-h-dvh flex-col">
       <header className="print:hidden">
@@ -23,6 +24,7 @@ export default async function ClientLayout({ children }: { children: ReactNode }
         </div>
       </header>
       <main className="flex flex-1 flex-col overflow-clip rounded-t-xl bg-page md:mx-2 md:mb-2 md:rounded-xl print:m-0 print:overflow-visible print:bg-white">{children}</main>
+      <PushKeeper userId={viewer.id} />
     </div>
   );
 }

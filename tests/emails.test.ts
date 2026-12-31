@@ -13,6 +13,7 @@ import { NotFoundError } from "@/server/errors";
 import { canReach, mailReady } from "@/server/mail";
 import { markRead } from "@/server/notices";
 import { inviteMember, newLink, setRemoved, setSwitch } from "@/server/people";
+import { sendReports, writeReport } from "@/server/reports";
 import { addRequirement } from "@/server/requirements";
 import { commentOnTask, createTask } from "@/server/tasks";
 import { setCall, setStage, setWaiting } from "@/server/workspaces";
@@ -140,6 +141,24 @@ describe("news by email", () => {
     const mails = await send();
     expect(mails.map((m) => m.to).sort()).toEqual([real("atul"), real("ekansh")]);
     await setShift(a.owner, a.ekansh.id, null, at("20:00"));
+  });
+
+  it("sends the owner the daily report by itself and in full, unless they switched it off", async () => {
+    const at = (time: string) => new Date(`2026-03-03T${time}:00+05:30`);
+    await (await getDb()).delete(notices);
+    await writeReport(a.ekansh, "2026-03-03", { note: "The checkout works", stuck: "The API key" }, at("18:00"));
+    expect(await sendReports(at("20:00"))).toBe(1);
+    const [mail, ...others] = await send();
+    expect(others).toEqual([]);
+    expect(mail!.to).toBe(real("atul"));
+    expect(subject(mail!)).toBe("Daily report, Tuesday 3 March: 1 person needs help");
+    for (const part of ["The checkout works", "Stuck: The API key", "/reports?day=2026-03-03"]) expect(mail!.text).toContain(part);
+
+    await setMail(a.owner, "reports", false);
+    await writeReport(a.ekansh, "2026-03-04", { note: "Quiet day" }, new Date("2026-03-04T18:00:00+05:30"));
+    expect(await sendReports(new Date("2026-03-04T20:00:00+05:30"))).toBe(1);
+    expect(await send(60)).toEqual([]);
+    await setMail(a.owner, "reports", true);
   });
 });
 

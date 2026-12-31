@@ -6,6 +6,7 @@ import { emails, members, notices, organisations, users, workspaces } from "@/db
 import { brandName, hasName, PLATFORM, type Brand } from "@/lib/brand";
 import { appUrl } from "@/lib/hosted";
 import { count } from "@/lib/labels";
+import { asText, needsHelp, summary, type TeamReport } from "@/lib/reports";
 import { countTry, createReset, readInvite, type Viewer } from "./accounts";
 import { ownerOnly } from "./access";
 import { brandOf } from "./brand";
@@ -78,6 +79,27 @@ export function newsEmail(items: Item[], role: Role, brand: Brand | null) {
   };
 }
 
+/** Everyone's day in one email, for the owner. */
+export function reportEmail(report: TeamReport, brand: Brand | null) {
+  const url = link(`/reports?day=${report.day}`);
+  const settings = link(settingsOf("owner"));
+  const part = (label: string, words: string | null, look = "color:#3f514a") => words ? `<p style="margin:6px 0 0;${look}"><strong>${label}:</strong> ${safe(words).replace(/\n/g, "<br>")}</p>` : "";
+  const people = report.people.map((p) => {
+    const done = p.work.done.slice(0, MOST_ITEMS);
+    const more = p.work.done.length - done.length;
+    return `<div style="padding:16px 0;border-top:1px solid #dfe6e2"><p style="margin:0"><strong>${safe(p.name)}</strong>${p.status ? ` <span style="font-size:14px;color:#5f716a">${safe(p.status)}</span>` : ""}</p>
+${p.note ? `<p style="margin:6px 0 0;color:#3f514a">${safe(p.note).replace(/\n/g, "<br>")}</p>` : p.sentAt ? "" : `<p style="margin:6px 0 0;color:#5f716a">Didn’t write a report.</p>`}
+${part("Stuck", p.stuck, "color:#b3261e")}${done.length ? `<p style="margin:6px 0 0;color:#3f514a"><strong>Finished:</strong></p><ul style="margin:2px 0 0;padding-left:20px;color:#3f514a">${done.map((t) => `<li>${safe(t.title)} <span style="font-size:14px;color:#5f716a">${safe(t.client)}</span></li>`).join("")}${more ? `<li>And ${more} more</li>` : ""}</ul>` : ""}
+${part("In progress", p.work.doing.slice(0, MOST_ITEMS).map((t) => t.title).join(", ") || null)}${part("Next", p.next)}</div>`;
+  }).join("");
+  const stuck = needsHelp(report).length;
+  return {
+    subject: `Daily report, ${report.label}${stuck ? `: ${count(stuck, "person needs", "people need")} help` : ""}`,
+    body: `${asText(report)}\n\n${url}\n\n--\nChoose which emails you get: ${settings}\n`,
+    html: layout(brand, `${heading(report.label)}<p style="margin:0 0 16px;color:#3f514a">${safe(summary(report))}</p>${people}${report.away ? `<p style="margin:0;padding:12px 0;border-top:1px solid #dfe6e2;color:#5f716a">${safe(report.away)}</p>` : ""}${buttonTo(url, "Open the report")}`, `<a href="${safe(settings)}" style="color:#5f716a">Choose which emails you get</a>`),
+  };
+}
+
 /** The agency someone belongs to, for emails that start from an address alone. */
 async function brandFor(email: string): Promise<Brand | null> {
   const db = await getDb();
@@ -100,7 +122,7 @@ export async function queueNews(now = new Date()): Promise<number> {
     .where(and(
       isNull(notices.emailedAt), isNull(notices.readAt), gt(notices.createdAt, new Date(now.getTime() - TOO_OLD)),
       isNull(users.disabledAt), isNotNull(users.passwordHash), stillThere, stillAllowed(),
-      sql`case when ${notices.section} = 'attendance' then ${users.mailAttendance} else ${users.mailWork} end`,
+      sql`case ${notices.section} when 'attendance' then ${users.mailAttendance} when 'reports' then ${users.mailReports} else ${users.mailWork} end`,
     )).orderBy(asc(notices.createdAt)).limit(1000);
 
   let queued = 0;
@@ -235,15 +257,16 @@ export async function emailPasswordChanged(to: string): Promise<void> {
 
 export async function mailSettings(viewer: Viewer) {
   const db = await getDb();
-  const [me] = await db.select({ work: users.mailWork, attendance: users.mailAttendance }).from(users).where(eq(users.id, viewer.id));
+  const [me] = await db.select({ work: users.mailWork, attendance: users.mailAttendance, reports: users.mailReports }).from(users).where(eq(users.id, viewer.id));
   const problems = viewer.role !== "owner" ? [] : await db.select({ id: emails.id, name: users.name, problem: emails.problem, gaveUpAt: emails.gaveUpAt })
     .from(emails).innerJoin(users, eq(users.id, emails.userId)).where(and(eq(users.orgId, viewer.orgId), isNotNull(emails.problem))).orderBy(desc(emails.createdAt)).limit(10);
   return { ...me!, email: viewer.email, ready: mailReady(), testInbox: viewer.role === "owner" ? testInbox() : undefined, problems };
 }
 
-export async function setMail(viewer: Viewer, kind: "work" | "attendance", on: boolean): Promise<void> {
+export type MailKind = "work" | "attendance" | "reports";
+export async function setMail(viewer: Viewer, kind: MailKind, on: boolean): Promise<void> {
   const db = await getDb();
-  await db.update(users).set(kind === "attendance" ? { mailAttendance: on } : { mailWork: on }).where(eq(users.id, viewer.id));
+  await db.update(users).set(kind === "attendance" ? { mailAttendance: on } : kind === "reports" ? { mailReports: on } : { mailWork: on }).where(eq(users.id, viewer.id));
 }
 
 export async function sendTest(viewer: Viewer): Promise<void> {
