@@ -46,6 +46,9 @@ export function shortDate(day: Day, today: Day): string {
   return format(day, { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
 }
 
+/** The same for the middle of a sentence: "today", "yesterday" or "Thu 24 Dec". */
+export const dayWithin = (day: Day, today: Day) => shortDate(day, today).replace(/^[TY](?=oday|omorrow|esterday)/, (c) => c.toLowerCase());
+
 export function weekRange(week: Day[]): string {
   const [first, last] = [week[0]!, week[6]!];
   const sameMonth = first.slice(0, 7) === last.slice(0, 7);
@@ -86,3 +89,14 @@ export function toLocal(at: Date, timezone: string): string {
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
   return `${dayIn(timezone, at)}T${time}`;
 }
+
+/** The first and last day of a month such as "2026-12". */
+export const monthDays = (month: string): [Day, Day] => [`${month}-01`, addDays(`${addDays(`${month}-28`, 4).slice(0, 7)}-01`, -1)];
+export const addMonths = (month: string, months: number): string => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1 + months, 1)).toISOString().slice(0, 7);
+};
+/** "December 2026" */
+export const monthLabel = (month: string) => format(`${month}-01`, { month: "long", year: "numeric" });
+/** "Monday 28 December" */
+export const dayLabel = (day: Day) => format(day, { weekday: "long", day: "numeric", month: "long" }).replace(",", "");

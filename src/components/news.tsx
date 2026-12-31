@@ -8,6 +8,8 @@ import { markReadAction } from "@/app/actions";
 
 type Item = { id: string; title: string; detail: string | null; href: string };
 const EVERY = 20_000;
+/** More than this would cover the page someone is working on, above all on a phone. */
+const MOST = 2;
 
 /** Pops up news about the team, such as a finished shift, on whatever page is open. */
 export function News() {
@@ -43,7 +45,12 @@ export function News() {
   };
   return (
     <div role="status" className="fixed inset-x-4 bottom-4 z-40 space-y-2 sm:left-auto sm:w-88">
-      {items.map((n) => (
+      {items.length > MOST && (
+        <div className="flex justify-end">
+          <button type="button" onClick={() => items.forEach((n) => close(n.id))} className="rounded-full border border-line bg-surface px-4 py-1.5 font-medium shadow-lg transition-colors hover:bg-page">Dismiss all {items.length}</button>
+        </div>
+      )}
+      {items.slice(-MOST).map((n) => (
         <div key={n.id} className="flex items-start gap-2 animate-[arrive_500ms_var(--ease-spring)] rounded-xl border border-line bg-surface p-4 shadow-2xl">
           <Link href={n.href} onClick={() => close(n.id)} className="min-w-0 flex-1 rounded-sm hover:underline">
             <span className="block font-semibold">{n.title}</span>

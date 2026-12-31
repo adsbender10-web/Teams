@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock as ClockIcon, Inbox, Menu, ReceiptIndianRupee, Search, SquareCheck, Users, X } from "lucide-react";
+import { CalendarDays, Clock as ClockIcon, Inbox, Menu, NotebookPen, ReceiptIndianRupee, Search, SquareCheck, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -30,7 +30,8 @@ export function Sidebar({ brand, owner, name, job, unread, clock, asOf, clients 
   const links: { href: string; label: string; icon: typeof Inbox; count?: number; within?: boolean }[] = [
     { href: "/week", label: owner ? "This week" : "My week", icon: CalendarDays },
     { href: "/tasks", label: owner ? "Tasks" : "My tasks", icon: SquareCheck },
-    { href: "/attendance", label: owner ? "Attendance" : "My attendance", icon: ClockIcon },
+    { href: "/attendance", label: owner ? "Attendance" : "My attendance", icon: ClockIcon, within: true },
+    { href: "/reports", label: owner ? "Daily report" : "My report", icon: NotebookPen },
     { href: "/inbox", label: "Inbox", icon: Inbox, count: unread },
     ...(owner ? [{ href: "/billing", label: "Billing", icon: ReceiptIndianRupee, within: true }, { href: "/team", label: "Team", icon: Users }] : []),
   ];

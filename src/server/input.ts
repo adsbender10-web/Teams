@@ -69,6 +69,25 @@ export const shiftInput = z.object({
 }).refine((s) => s.startsAt !== s.endsAt, "The start and end can’t be the same.")
   .refine((s) => s.fullHours * 60 <= shiftMinutes(s), "A full day can’t need more hours than the shift has.");
 
+/** Times in and out. Rows left empty are skipped. */
+export const timesInput = z.array(z.tuple([z.string(), z.string()])).max(10, "That’s too many times for one day.").transform((rows, ctx) => {
+  const filled = rows.filter(([a, b]) => a || b);
+  if (filled.length && filled.every(([a, b]) => time.safeParse(a).success && time.safeParse(b).success)) return filled;
+  ctx.addIssue({ code: "custom", message: filled.length ? "Each row needs a time in and a time out." : "Add at least one time in and out." });
+  return z.NEVER;
+});
+export const holidayInput = z.object({ day: z.iso.date("Choose the day."), name: line("a name for the holiday", 60) });
+export const leaveInput = z.object({ from: z.iso.date("Choose the first day."), to: z.union([z.literal(""), z.iso.date("Choose the last day.")]).default(""), reason: optional(300) })
+  .transform(({ to, ...rest }) => ({ ...rest, to: to || rest.from })).refine((l) => l.to >= l.from, "The last day can’t be before the first.");
+export const reportInput = z.object({ note: optional(2000), stuck: optional(1000), next: optional(1000) });
+export const reportSettingsInput = z.object({ on: z.string().default(""), at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time.") }).transform(({ on, at }) => ({ on: on === "yes", at }));
+/** Only the browsers' own push services. Otherwise someone could make this server call any address they like. */
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*notify\.windows\.com|([\w-]+\.)*push\.apple\.com)$/;
+export const pushInput = z.object({
+  endpoint: z.url().max(1000).refine((it) => { const url = new URL(it); return url.protocol === "https:" && !url.port && !url.username && PUSH_HOSTS.test(url.hostname); }, "This browser’s notifications aren’t supported."),
+  keys: z.object({ p256dh: z.string().regex(/^[\w-]{80,100}={0,2}$/), auth: z.string().regex(/^[\w-]{20,30}={0,2}$/) }),
+});
+
 export const text = (label: string, max = 4000) => line(label, max);
 export const personInput = z.object({ name: line("their name", 80), email, jobTitle: optional(60) });
 export const ownName = line("your name", 80);

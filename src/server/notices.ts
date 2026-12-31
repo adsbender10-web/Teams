@@ -53,7 +53,7 @@ export const stillAllowed = () => or(
   and(eq(notices.section, "documents"), eq(members.documents, true)),
   and(eq(notices.section, "details"), eq(members.details, true)),
   and(eq(notices.section, "vault"), eq(members.vault, true)),
-  inArray(notices.section, ["attendance", "team"]),
+  inArray(notices.section, ["attendance", "reports", "team"]),
 );
 /** Notices from archived clients stay hidden. Team news has no client. */
 export const stillThere = or(isNull(notices.workspaceId), and(isNotNull(workspaces.id), isNull(workspaces.archivedAt)));
@@ -85,10 +85,11 @@ export async function markRead(viewer: Viewer, id?: string): Promise<void> {
     .where(and(eq(notices.userId, viewer.id), isNull(notices.readAt), id ? eq(notices.id, id) : undefined));
 }
 
-/** News about shifts and the team from the last few minutes, to pop up on whatever page the person has open. */
+/** News about shifts, reports and the team from the last few minutes, to pop up on whatever page the person has open. */
 export async function freshNews(viewer: Viewer) {
   const db = await getDb();
-  return db.select({ id: notices.id, title: notices.title, detail: notices.detail, href: notices.href }).from(notices)
-    .where(and(eq(notices.userId, viewer.id), inArray(notices.section, ["attendance", "team"]), isNull(notices.readAt), gt(notices.createdAt, new Date(Date.now() - 15 * 60_000))))
-    .orderBy(notices.createdAt).limit(5);
+  const latest = await db.select({ id: notices.id, title: notices.title, detail: notices.detail, href: notices.href }).from(notices)
+    .where(and(eq(notices.userId, viewer.id), inArray(notices.section, ["attendance", "reports", "team"]), isNull(notices.readAt), gt(notices.createdAt, new Date(Date.now() - 15 * 60_000))))
+    .orderBy(desc(notices.createdAt)).limit(5);
+  return latest.reverse();
 }

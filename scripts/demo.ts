@@ -14,7 +14,7 @@ import { makeKeys, newRecoveryKey, newWorkspaceKey, sealItem, shareKey, type Ite
 import { commentOnTask, createTask } from "@/server/tasks";
 import { addItem, letIn, openSecret, setUpVault, startVault } from "@/server/vault";
 import { createWorkspace, setCall, setWaiting, updateDetails } from "@/server/workspaces";
-import { demoAttendance } from "./demo-attendance";
+import { demoAttendance, demoReports } from "./demo-attendance";
 
 /** For the demo only. Every demo account signs in with it, and Atul, Ekansh and Ralvon open the vault with it. A real vault password should be different. */
 const DEMO_PASSWORD = "demo@123";
@@ -123,6 +123,7 @@ await commentOnDocument(ralvon.login, doc, "I added UPI. Most of our customers p
 await commentOnDocument(atul, doc, "Understood. We can include it before launch.");
 
 await demoAttendance(atul, [ekansh, ashutosh, meera]);
+await demoReports(atul, [ekansh, meera]);
 
 // Set directly, because the demo password is shorter than the 12 characters real accounts need.
 await db.update(users).set({ passwordHash: await hashPassword(DEMO_PASSWORD) });
